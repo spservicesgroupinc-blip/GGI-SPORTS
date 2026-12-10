@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles } from 'lucide-react';
+import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles, LogOut } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
 import AvatarBuilder from './AvatarBuilder';
 
@@ -83,6 +83,12 @@ export default function Profile({ onBack }: ProfileProps) {
     }
   };
 
+  const handleSignOut = () => {
+    gasAuth.logout();
+    // Same channel the delete-account flow uses — App routes back to Login.
+    window.dispatchEvent(new Event('gas-unauthorized'));
+  };
+
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <header className="pt-safe pb-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
@@ -131,7 +137,7 @@ export default function Profile({ onBack }: ProfileProps) {
               {!isEditing && (
                 <button
                   onClick={() => setIsEditing(true)}
-                  className="press flex items-center gap-1.5 min-h-[40px] px-3 text-brand-text rounded-full text-sm font-bold hover:bg-brand-100"
+                  className="press flex items-center gap-1.5 min-h-[44px] px-3 text-brand-text rounded-full text-sm font-bold hover:bg-brand-100"
                 >
                   <Edit2 className="w-4 h-4" /> Edit
                 </button>
@@ -193,7 +199,7 @@ export default function Profile({ onBack }: ProfileProps) {
                   role="radio"
                   aria-checked={themeMode === mode}
                   onClick={() => handleTheme(mode)}
-                  className={`press flex-1 flex items-center justify-center gap-2 min-h-[42px] rounded-full text-sm font-semibold transition-colors ${
+                  className={`press flex-1 flex items-center justify-center gap-2 min-h-[44px] rounded-full text-sm font-semibold transition-colors ${
                     themeMode === mode ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
                   }`}
                 >
@@ -204,6 +210,20 @@ export default function Profile({ onBack }: ProfileProps) {
             <p className="text-xs text-muted mt-2 px-1">
               {themeMode === 'system' ? 'Following your device setting.' : themeMode === 'dark' ? 'Dark mode on.' : 'Bright mode — the default look.'}
             </p>
+          </section>
+
+          {/* Sign out — calm, reversible action; lives above the danger zone */}
+          <section className="animate-rise-in animate-delay-200">
+            <button
+              onClick={handleSignOut}
+              className="press w-full min-h-[56px] rounded-full bg-surface shadow-soft px-5 flex items-center gap-3 text-body-text hover:text-ink transition-colors"
+            >
+              <span className="w-10 h-10 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
+                <LogOut className="w-5 h-5 text-brand-600" />
+              </span>
+              <span className="text-base font-bold">Sign out</span>
+              <span className="ml-auto text-xs text-muted font-semibold">See you at the next game</span>
+            </button>
           </section>
 
           {/* Danger zone — tinted wash, no heavy border box */}
@@ -258,11 +278,11 @@ export default function Profile({ onBack }: ProfileProps) {
           </section>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-4 text-sm text-muted">
-            <a href="/privacy.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>
+            <a href="/privacy.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>
             <span aria-hidden="true">·</span>
-            <a href="/terms.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Terms</a>
+            <a href="/terms.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Terms</a>
             <span aria-hidden="true">·</span>
-            <a href="/support.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Support</a>
+            <a href="/support.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Support</a>
           </div>
         </div>
       </div>
