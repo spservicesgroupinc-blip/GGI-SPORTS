@@ -17,8 +17,8 @@ export default defineConfig(({mode}) => {
           name: 'GGI Youth Sports',
           short_name: 'GGI Sports',
           description: 'Sports Event Management',
-          theme_color: '#06b6d4',
-          background_color: '#0a0a0a',
+          theme_color: '#EA580C',
+          background_color: '#FAFAF8',
           display: 'standalone',
           icons: [
             {
