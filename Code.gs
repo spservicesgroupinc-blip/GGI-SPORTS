@@ -158,14 +158,32 @@ function withLock_(fn, timeoutMs) {
    Database bootstrap
    ============================================================ */
 
+/** The club database spreadsheet. Pinned explicitly so re-pastes and
+ *  re-deployments always target this database, never a stray
+ *  container-bound spreadsheet or a stale DB_ID Script Property.
+ *  (Docs: https://docs.google.com/spreadsheets/d/1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo/edit)
+ */
+const DB_SPREADSHEET_ID = "1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo";
+
 function getDb() {
+  // EXPLICIT database first: the pinned club spreadsheet wins over anything
+  // else so a re-paste/redeploy can never silently point at a stray
+  // container-bound spreadsheet or an old DB_ID property.
+  const props = PropertiesService.getScriptProperties();
+  const explicit = DB_SPREADSHEET_ID || props.getProperty("DB_ID");
+  if (explicit) {
+    try {
+      const ss = SpreadsheetApp.openById(explicit);
+      if (ss) return ss;
+    } catch (e) {}
+  }
+
   let ss;
   try {
     ss = SpreadsheetApp.getActiveSpreadsheet();
   } catch (e) {} // Ignore if not container bound
 
   if (!ss) {
-    const props = PropertiesService.getScriptProperties();
     const id = props.getProperty("DB_ID");
     if (id) {
       try {

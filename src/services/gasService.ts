@@ -1,5 +1,11 @@
 /// <reference types="vite/client" />
-export const GAS_URL = (import.meta.env.NEXT_PUBLIC_GAS_WEB_APP_URL || import.meta.env.VITE_GAS_WEB_APP_URL) as string;
+// Fallback pinned to the club's live Apps Script deployment so every build
+// (including a Vercel build without the env var set) always points at the
+// right backend. The /exec URL is public by design — auth is per-request in
+// the payload token, never in this URL — so baking it is safe. The env var
+// still takes precedence for local overrides.
+const GAS_URL_FALLBACK = 'https://script.google.com/macros/s/AKfycbw9_jAh6S7QiEYgkUBMNRqb0yl5e4bm4B86dFvT4hIisyRxzpK3JlCFJtZB16Iv9Y-Ohw/exec';
+export const GAS_URL = ((import.meta.env.NEXT_PUBLIC_GAS_WEB_APP_URL || import.meta.env.VITE_GAS_WEB_APP_URL) as string) || GAS_URL_FALLBACK;
 
 const SESSION_KEY = 'ggi_session';
 
