@@ -12,7 +12,7 @@ interface StoredSession {
   avatarUrl?: string;
 }
 
-export async function callGas(payload: any) {
+export async function callGas(payload: any, retryCount = 0) {
   if (!GAS_URL || !GAS_URL.startsWith('https://script.google.com')) {
     throw new Error('Please provide a valid Google Apps Script Web App URL (must start with https://script.google.com)');
   }
@@ -23,6 +23,9 @@ export async function callGas(payload: any) {
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
+      // GAS web apps always answer /exec with a 302 to script.googleusercontent.com
+      // before the real response — never let the fetch treat that as terminal.
+      redirect: 'follow',
       body: JSON.stringify(payload),
     });
 
@@ -54,6 +57,13 @@ export async function callGas(payload: any) {
 
     return result.data;
   } catch (error) {
+    // The backend throws "LOCK_TIMEOUT: …" when another execution held the
+    // script lock — retry with backoff instead of surfacing a scary error to a kid.
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.startsWith('LOCK_TIMEOUT') && retryCount < 2) {
+      await new Promise(r => setTimeout(r, 500 * (retryCount + 1) + Math.floor(Math.random() * 300)));
+      return callGas(payload, retryCount + 1);
+    }
     console.error('GAS Request Failed:', error);
     if (error instanceof TypeError && error.message.includes('fetch')) {
       throw new Error('Could not reach the server (CORS error or network failure). Check the URL.');

@@ -1,19 +1,19 @@
 /**
- * GGI Youth Sports — Google Apps Script backend (Code.gs)
+ * GGI Youth Sports â Google Apps Script backend (Code.gs)
  * ============================================================
  * SETUP INSTRUCTIONS
- * 1. Go to script.google.com → New project.
+ * 1. Go to script.google.com â New project.
  * 2. Paste this ENTIRE file into Code.gs and save.
  * 3. Run the `setup` function once from the editor (authorize when prompted).
  *    - This creates the "EventSync Database" Google Sheet and all tabs.
  *    - The first user to register in the app automatically becomes admin.
- * 4. Deploy → New deployment → type: Web app
+ * 4. Deploy â New deployment â type: Web app
  *      Execute as: Me        Who has access: Anyone
  * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
  *    into the frontend .env.local as NEXT_PUBLIC_GAS_WEB_APP_URL.
- * 6. AVATAR BUILDER (optional): Project Settings → Script Properties →
- *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-…).
- *    Without it, everything else works; Profile → Avatar Studio will
+ * 6. AVATAR BUILDER (optional): Project Settings â Script Properties â
+ *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-â¦).
+ *    Without it, everything else works; Profile â Avatar Studio will
  *    show a friendly "not configured" message instead.
  *
  * The app self-heals on first request too: every doPost calls setupSheets(),
@@ -43,11 +43,11 @@ const HEADERS = {
 };
 
 const DEFAULT_SETTINGS = [
-  ["admin_passcode", "1234"] // Change this in the app: Admin → Security (strongly recommended)
+  ["admin_passcode", "1234"] // Change this in the app: Admin â Security (strongly recommended)
 ];
 
 /* ============================================================
-   Editor menu — makes first-run setup and diagnostics easy
+   Editor menu â makes first-run setup and diagnostics easy
    ============================================================ */
 
 function onOpen() {
@@ -76,8 +76,8 @@ function setup() {
     "Database: " + ss.getName() + "\n" +
     "URL: " + ss.getUrl() + "\n" +
     "Members: " + userCount + "\n\n" +
-    "Next: Deploy → New deployment → Web app\n" +
-    "Execute as: Me · Access: Anyone\n" +
+    "Next: Deploy â New deployment â Web app\n" +
+    "Execute as: Me Â· Access: Anyone\n" +
     "Then paste the /exec URL into the app's .env.local\n" +
     "as NEXT_PUBLIC_GAS_WEB_APP_URL.";
   Logger.log(message);
@@ -107,10 +107,10 @@ function diagnose() {
     problems.push("Settings: admin_passcode missing (will be recreated on next request)");
   }
   if (!PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY")) {
-    problems.push("Avatar builder: OPENROUTER_API_KEY Script Property is missing. Set it in Project Settings → Script Properties.");
+    problems.push("Avatar builder: OPENROUTER_API_KEY Script Property is missing. Set it in Project Settings â Script Properties.");
   }
   const message = problems.length === 0
-    ? "All good — every sheet and header checks out."
+    ? "All good â every sheet and header checks out."
     : "Problems found:\n\n" + problems.join("\n");
   Logger.log(message);
   try {
@@ -131,6 +131,27 @@ function showDatabaseInfo() {
     SpreadsheetApp.getUi().alert("GGI Sports Database", message, SpreadsheetApp.getUi().ButtonSet.OK);
   } catch (e) { /* running outside the spreadsheet UI */ }
   return message;
+}
+
+/* ============================================================
+   Concurrency — EVERY mutating call takes the script lock.
+   Google fires one execution per request; without the lock,
+   simultaneous requests read-then-write and corrupt rows
+   (duplicate users, lost registrations, oversubscribed events).
+   ============================================================ */
+
+function withLock_(fn, timeoutMs) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(timeoutMs || 15000)) {
+    throw new Error("LOCK_TIMEOUT: Database busy — try again in a moment.");
+  }
+  try {
+    const result = fn();
+    SpreadsheetApp.flush();
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 /* ============================================================
@@ -164,32 +185,52 @@ function setupSheets() {
   const ss = getDb();
   if (!ss) throw new Error("Could not initialize database");
 
-  for (const name of Object.keys(HEADERS)) {
-    const expected = HEADERS[name];
-    let sheet = ss.getSheetByName(name);
-    if (!sheet) {
-      sheet = ss.insertSheet(name);
-      sheet.appendRow(expected);
-      sheet.setFrozenRows(1);
-      continue;
-    }
-    // Repair headers if the sheet exists but is empty or has fewer columns
-    const lastCol = sheet.getLastColumn();
-    if (lastCol < expected.length) {
-      sheet.getRange(1, lastCol + 1, 1, expected.length - lastCol).setValues([expected.slice(lastCol)]);
-      sheet.setFrozenRows(1);
-    }
-  }
+  // Columns that must stay plain text (@) so Sheets never turns "00123"
+  // or an all-digit password/id into a number (which breaks lookups).
+  const TEXT_COLS = {};
+  TEXT_COLS[SHEETS.USERS] = [1, 3]; // id, password
+  TEXT_COLS[SHEETS.EVENTS] = [1];
+  TEXT_COLS[SHEETS.REGISTRATIONS] = [1, 2, 3];
+  TEXT_COLS[SHEETS.SESSIONS] = [1];
+  TEXT_COLS[SHEETS.MESSAGES] = [1];
+  TEXT_COLS[SHEETS.DIRECT_MESSAGES] = [1, 2, 3];
+  TEXT_COLS[SHEETS.SOCCER_LOGS] = [1];
 
-  // Seed default settings (idempotent)
-  const settings = ss.getSheetByName(SHEETS.SETTINGS);
-  const existing = settings.getDataRange().getValues();
-  const keys = {};
-  for (let i = 1; i < existing.length; i++) keys[String(existing[i][0])] = true;
-  const missing = DEFAULT_SETTINGS.filter(r => !keys[r[0]]);
-  if (missing.length > 0) {
-    settings.getRange(settings.getLastRow() + 1, 1, missing.length, 2).setValues(missing);
-  }
+  withLock_(function () {
+    for (const name of Object.keys(HEADERS)) {
+      const expected = HEADERS[name];
+      let sheet = ss.getSheetByName(name);
+      if (!sheet) {
+        sheet = ss.insertSheet(name);
+        sheet.appendRow(expected);
+        sheet.setFrozenRows(1);
+      } else {
+        // Repair headers if the sheet exists but is empty or has fewer columns
+        const lastCol = sheet.getLastColumn();
+        if (lastCol < expected.length) {
+          sheet.getRange(1, lastCol + 1, 1, expected.length - lastCol).setValues([expected.slice(lastCol)]);
+          sheet.setFrozenRows(1);
+        }
+      }
+      // Enforce plain-text format on id-like columns (new and existing sheets).
+      const textCols = TEXT_COLS[name];
+      if (textCols) {
+        for (const c of textCols) {
+          sheet.getRange(2, c, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat("@");
+        }
+      }
+    }
+
+    // Seed default settings (idempotent)
+    const settings = ss.getSheetByName(SHEETS.SETTINGS);
+    const existing = settings.getDataRange().getValues();
+    const keys = {};
+    for (let i = 1; i < existing.length; i++) keys[String(existing[i][0])] = true;
+    const missing = DEFAULT_SETTINGS.filter(r => !keys[r[0]]);
+    if (missing.length > 0) {
+      settings.getRange(settings.getLastRow() + 1, 1, missing.length, 2).setValues(missing);
+    }
+  });
 
   return ss;
 }
@@ -326,48 +367,57 @@ function sendResponse(responseObject) {
    ============================================================ */
 
 function handleRegister(fullName, password, town) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  // Locked: the duplicate-name scan, the append, and the "first user becomes
+  // admin" decision must be atomic — two simultaneous signups would otherwise
+  // both pass the check and both append (and possibly both become admin).
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][1] && data[i][1].toLowerCase() === fullName.toLowerCase()) {
-      throw new Error("Username already taken.");
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][1] && String(data[i][1]).toLowerCase() === String(fullName).toLowerCase()) {
+        throw new Error("Username already taken.");
+      }
     }
-  }
 
-  const userId = generateId();
-  const role = data.length === 1 ? "admin" : "user";
-  const townsStr = JSON.stringify(town ? [town] : []);
+    const userId = generateId();
+    const role = data.length === 1 ? "admin" : "user";
+    const townsStr = JSON.stringify(town ? [town] : []);
 
-  sheet.appendRow([userId, fullName, password, role, new Date().toISOString(), townsStr]);
-  return generateSession(userId, fullName, role, townsStr);
+    sheet.appendRow([userId, fullName, password, role, new Date().toISOString(), townsStr]);
+    return generateSession(userId, fullName, role, townsStr);
+  });
 }
 
 function handleLogin(fullName, password) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  // Locked: creates a session row (a write), so it takes the script lock.
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (
-      data[i][1] &&
-      data[i][1].toLowerCase() === fullName.toLowerCase() &&
-      String(data[i][2]) === String(password)
-    ) {
-      const townsStr = data[i][5] || '[]';
-      let parsed = [];
-      try { parsed = JSON.parse(townsStr); } catch (e) {}
-      if (!Array.isArray(parsed)) parsed = [];
-      const session = generateSession(data[i][0], fullName, data[i][3], JSON.stringify(parsed));
-      session.avatarUrl = data[i][7] || "";
-      return session;
+    for (let i = 1; i < data.length; i++) {
+      if (
+        data[i][1] &&
+        String(data[i][1]).toLowerCase() === String(fullName).toLowerCase() &&
+        String(data[i][2]) === String(password)
+      ) {
+        const townsStr = data[i][5] || '[]';
+        let parsed = [];
+        try { parsed = JSON.parse(townsStr); } catch (e) {}
+        if (!Array.isArray(parsed)) parsed = [];
+        const session = generateSession(data[i][0], fullName, data[i][3], JSON.stringify(parsed));
+        session.avatarUrl = data[i][7] || "";
+        return session;
+      }
     }
-  }
-  throw new Error("Invalid username or password");
+    throw new Error("Invalid username or password");
+  });
 }
 
 function generateSession(userId, fullName, role, townsStr) {
+  // No lock here — callers (handleRegister / handleLogin) already hold it.
   const token = generateId() + generateId();
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.SESSIONS);
@@ -383,22 +433,24 @@ function generateSession(userId, fullName, role, townsStr) {
 }
 
 function addTownToUser(town, userId) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      let towns = [];
-      try { towns = JSON.parse(data[i][5] || '[]'); } catch (e) {}
-      if (!towns.includes(town)) {
-        towns.push(town);
-        sheet.getRange(i + 1, 6).setValue(JSON.stringify(towns));
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === userId) {
+        let towns = [];
+        try { towns = JSON.parse(data[i][5] || '[]'); } catch (e) {}
+        if (!towns.includes(town)) {
+          towns.push(town);
+          sheet.getRange(i + 1, 6).setValue(JSON.stringify(towns));
+        }
+        return { success: true, towns };
       }
-      return { success: true, towns };
     }
-  }
-  throw new Error("User not found");
+    throw new Error("User not found");
+  });
 }
 
 function validateToken(token) {
@@ -420,66 +472,72 @@ function validateToken(token) {
    ============================================================ */
 
 function verifyAdminPasscode(passcode, userId) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.SETTINGS);
-  const data = sheet.getDataRange().getValues();
-  let actualPasscode = "1234";
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.SETTINGS);
+    const data = sheet.getDataRange().getValues();
+    let actualPasscode = "1234";
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === "admin_passcode") {
-      actualPasscode = String(data[i][1]);
-      break;
-    }
-  }
-
-  if (String(passcode) === actualPasscode) {
-    const usersSheet = ss.getSheetByName(SHEETS.USERS);
-    const usersData = usersSheet.getDataRange().getValues();
-    for (let i = 1; i < usersData.length; i++) {
-      if (usersData[i][0] === userId && usersData[i][3] !== "admin") {
-        usersSheet.getRange(i + 1, 4).setValue("admin");
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === "admin_passcode") {
+        actualPasscode = String(data[i][1]);
         break;
       }
     }
-    return { success: true };
-  }
-  throw new Error("Invalid passcode");
+
+    if (String(passcode) === actualPasscode) {
+      const usersSheet = ss.getSheetByName(SHEETS.USERS);
+      const usersData = usersSheet.getDataRange().getValues();
+      for (let i = 1; i < usersData.length; i++) {
+        if (usersData[i][0] === userId && usersData[i][3] !== "admin") {
+          usersSheet.getRange(i + 1, 4).setValue("admin");
+          break;
+        }
+      }
+      return { success: true };
+    }
+    throw new Error("Invalid passcode");
+  });
 }
 
 function updateAdminPasscode(newPasscode, userId) {
   if (getUserRole(userId) !== "admin")
     throw new Error("Only admins can change the passcode");
 
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.SETTINGS);
-  const data = sheet.getDataRange().getValues();
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.SETTINGS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === "admin_passcode") {
-      sheet.getRange(i + 1, 2).setValue(newPasscode);
-      return { success: true };
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === "admin_passcode") {
+        sheet.getRange(i + 1, 2).setValue(newPasscode);
+        return { success: true };
+      }
     }
-  }
 
-  sheet.appendRow(["admin_passcode", newPasscode]);
-  return { success: true };
+    sheet.appendRow(["admin_passcode", newPasscode]);
+    return { success: true };
+  });
 }
 
 function updateUserRole(targetUserId, newRole, userId) {
   if (getUserRole(userId) !== "admin")
     throw new Error("Only admins can change roles");
 
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === targetUserId) {
-      sheet.getRange(i + 1, 4).setValue(newRole);
-      return { success: true };
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === targetUserId) {
+        sheet.getRange(i + 1, 4).setValue(newRole);
+        return { success: true };
+      }
     }
-  }
-  throw new Error("User not found");
+    throw new Error("User not found");
+  });
 }
 
 /* ============================================================
@@ -541,53 +599,54 @@ function getEvents(town) {
 }
 
 function addEvent(evtData, userId, town) {
-  const ss = getDb();
   if (getUserRole(userId) !== "admin")
     throw new Error("Only admins can create events");
 
-  const newId = generateId();
-  ss.getSheetByName(SHEETS.EVENTS).appendRow([
-    newId,
-    evtData.title,
-    evtData.date,
-    evtData.location,
-    evtData.description,
-    evtData.capacity,
-    userId,
-    new Date().toISOString(),
-    town
-  ]);
-  return { id: newId };
+  return withLock_(function () {
+    const ss = getDb();
+    const newId = generateId();
+    ss.getSheetByName(SHEETS.EVENTS).appendRow([
+      newId,
+      evtData.title,
+      evtData.date,
+      evtData.location,
+      evtData.description,
+      evtData.capacity,
+      userId,
+      new Date().toISOString(),
+      town
+    ]);
+    return { id: newId };
+  });
 }
 
 function deleteEvent(eventId, userId) {
-  const ss = getDb();
   if (getUserRole(userId) !== "admin")
     throw new Error("Only admins can delete events");
 
-  const sheet = ss.getSheetByName(SHEETS.EVENTS);
-  const data = sheet.getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === eventId) {
-      sheet.deleteRow(i + 1);
-      // Clean up stale registrations for the deleted event
-      const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
-      const regData = regSheet.getDataRange().getValues();
-      for (let r = regData.length - 1; r >= 1; r--) {
-        if (regData[r][1] === eventId) regSheet.deleteRow(r + 1);
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.EVENTS);
+    const data = sheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === eventId) {
+        sheet.deleteRow(i + 1);
+        // Clean up stale registrations for the deleted event
+        const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
+        const regData = regSheet.getDataRange().getValues();
+        for (let r = regData.length - 1; r >= 1; r--) {
+          if (regData[r][1] === eventId) regSheet.deleteRow(r + 1);
+        }
+        return { success: true };
       }
-      return { success: true };
     }
-  }
-  throw new Error("Event not found");
+    throw new Error("Event not found");
+  });
 }
 
 function registerForEvent(eventId, userId) {
   // Locked so concurrent taps can't oversubscribe past capacity.
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-
-  try {
+  return withLock_(function () {
     const ss = getDb();
     const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
     const data = regSheet.getDataRange().getValues();
@@ -622,9 +681,7 @@ function registerForEvent(eventId, userId) {
     const newId = generateId();
     regSheet.appendRow([newId, eventId, userId, new Date().toISOString()]);
     return { id: newId };
-  } finally {
-    lock.releaseLock();
-  }
+  }, 10000);
 }
 
 function getMembers(town) {
@@ -642,17 +699,19 @@ function getMembers(town) {
 }
 
 function updateProfile(userId, fullName) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      sheet.getRange(i + 1, 2).setValue(fullName);
-      return { success: true, fullName };
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === userId) {
+        sheet.getRange(i + 1, 2).setValue(fullName);
+        return { success: true, fullName };
+      }
     }
-  }
-  throw new Error("User not found");
+    throw new Error("User not found");
+  });
 }
 
 /**
@@ -660,10 +719,7 @@ function updateProfile(userId, fullName) {
  * and every message they sent or received.
  */
 function deleteAccount(userId) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-
-  try {
+  return withLock_(function () {
     const ss = getDb();
 
     // Users sheet: find and delete the member row.
@@ -710,25 +766,24 @@ function deleteAccount(userId) {
       }
     }
 
-    SpreadsheetApp.flush();
     return { success: true };
-  } finally {
-    lock.releaseLock();
-  }
+  }, 10000);
 }
 
 function updateHeartbeat(userId) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
-      return { success: true };
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === userId) {
+        sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
+        return { success: true };
+      }
     }
-  }
-  return { success: false };
+    return { success: false };
+  });
 }
 
 function getUserRole(userId) {
@@ -740,9 +795,9 @@ function getUserRole(userId) {
 }
 
 /* ============================================================
-   Avatar Builder — photo → kid-friendly avatar via OpenRouter
+   Avatar Builder â photo â kid-friendly avatar via OpenRouter
    ============================================================
-   One-time setup (admin): Project Settings → Script Properties →
+   One-time setup (admin): Project Settings â Script Properties â
    add OPENROUTER_API_KEY with an OpenRouter API key.
    Generated PNGs are stored in a "GGI Avatars" Drive folder and
    shared "anyone with the link", and the URL is saved on the
@@ -752,7 +807,7 @@ function getUserRole(userId) {
 const AVATAR_FOLDER_NAME = "GGI Avatars";
 const AVATAR_MODEL = "google/gemini-2.5-flash-image";
 
-// Style presets — the fun menu kids pick from.
+// Style presets â the fun menu kids pick from.
 const AVATAR_STYLES = {
   superhero: "Transform the person in this photo into a heroic comic-book superhero character for a youth sports club app. Same face and hairstyle as the photo, wearing a bold orange and navy superhero costume with a sports theme, dynamic confident pose, comic-book shading, vibrant colors, simple solid background. Kid-friendly, wholesome, energetic. Square avatar.",
   cartoon: "Transform the person in this photo into a cute 3D animated movie character (Pixar-style) for a youth sports club app. Same face, hairstyle and skin tone as the photo, big friendly eyes, wearing a sports jersey, cheerful smile, soft studio lighting, simple colorful background. Kid-friendly and wholesome. Square avatar.",
@@ -832,7 +887,7 @@ function resetAvatar(userId) {
     try {
       const fileId = extractDriveFileId_(oldUrl);
       if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
-    } catch (e) { /* file already gone — fine */ }
+    } catch (e) { /* file already gone â fine */ }
   }
   return { success: true };
 }
@@ -861,17 +916,21 @@ function storeAvatarFile_(userId, blob) {
 
 /** Writes the URL into the Users sheet (column H) and returns the previous one. */
 function saveAvatarUrl_(userId, url) {
-  const ss = getDb();
-  const sheet = ss.getSheetByName(SHEETS.USERS);
-  const data = sheet.getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      const previous = data[i][7] || "";
-      sheet.getRange(i + 1, 8).setValue(url);
-      return previous;
+  // Locked (a write); called from generateAvatar/resetAvatar which do their
+  // slow network/Drive work OUTSIDE the lock so we never hold it long.
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === userId) {
+        const previous = data[i][7] || "";
+        sheet.getRange(i + 1, 8).setValue(url);
+        return previous;
+      }
     }
-  }
-  throw new Error("User not found");
+    throw new Error("User not found");
+  });
 }
 
 /** Pulls the Drive file id back out of a thumbnail URL. */
@@ -919,10 +978,7 @@ function getMessages(town) {
 }
 
 function sendMessage(text, userId, fullName, town) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-
-  try {
+  return withLock_(function () {
     const ss = getDb();
     let sheet = ss.getSheetByName(SHEETS.MESSAGES);
     if (!sheet) {
@@ -933,11 +989,8 @@ function sendMessage(text, userId, fullName, town) {
 
     const newId = generateId();
     sheet.appendRow([newId, userId, fullName, text, new Date().toISOString(), town]);
-    SpreadsheetApp.flush();
     return { id: newId };
-  } finally {
-    lock.releaseLock();
-  }
+  }, 5000);
 }
 
 function getDirectMessages(userId1, userId2) {
@@ -1007,10 +1060,7 @@ function pollData(userId, town) {
 }
 
 function sendDirectMessage(userId, targetUserId, text) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(5000);
-
-  try {
+  return withLock_(function () {
     const ss = getDb();
     let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
     if (!sheet) {
@@ -1021,19 +1071,16 @@ function sendDirectMessage(userId, targetUserId, text) {
 
     const newId = generateId();
     sheet.appendRow([newId, userId, targetUserId, text, new Date().toISOString()]);
-    SpreadsheetApp.flush();
     return { id: newId };
-  } finally {
-    lock.releaseLock();
-  }
+  }, 5000);
 }
 
 function generateId() {
-  return Math.random().toString(36).substr(2, 9);
+  return Math.random().toString(36).slice(2, 11);
 }
 
 /* ============================================================
-   Soccer Habit Tracker � per-user blob storage (one row per user)
+   Soccer Habit Tracker  per-user blob storage (one row per user)
    The blob holds { logs: { 'YYYY-MM-DD': [habitIds] }, records: {...} }
    ============================================================ */
 
@@ -1054,16 +1101,20 @@ function getSoccerData(userId) {
 
 function saveSoccerData(userId, blob) {
   if (!blob || typeof blob !== "object") throw new Error("Invalid soccer data blob.");
-  const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
-  const data = sheet.getDataRange().getValues();
-  const json = JSON.stringify(blob);
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      sheet.getRange(i + 1, 2).setValue(json);
-      sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
-      return { saved: true };
+  // Locked: the find-row-or-append decision is read-modify-write; two
+  // concurrent saves would otherwise append a duplicate row for the user.
+  return withLock_(function () {
+    const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
+    const data = sheet.getDataRange().getValues();
+    const json = JSON.stringify(blob);
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][0] === userId) {
+        sheet.getRange(i + 1, 2).setValue(json);
+        sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
+        return { saved: true };
+      }
     }
-  }
-  sheet.appendRow([userId, json, new Date().toISOString()]);
-  return { saved: true };
+    sheet.appendRow([userId, json, new Date().toISOString()]);
+    return { saved: true };
+  });
 }

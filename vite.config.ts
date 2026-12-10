@@ -38,6 +38,20 @@ export default defineConfig(({mode}) => {
           navigateFallbackDenylist: [/^\/(privacy|terms|support)\.html$/],
           runtimeCaching: [
             {
+              // Backend calls MUST always hit the network, never the SW cache.
+              // Explicit NetworkOnly (both GET and POST) so no service-worker
+              // state can ever hang a login/register/data call.
+              urlPattern: /^https:\/\/script\.google\.com\/.*/i,
+              handler: 'NetworkOnly',
+              method: 'POST',
+              options: { cacheName: 'ggi-gas-post' }
+            },
+            {
+              urlPattern: /^https:\/\/script\.google\.com\/.*/i,
+              handler: 'NetworkOnly',
+              options: { cacheName: 'ggi-gas-get' }
+            },
+            {
               // Google Fonts stylesheets (index.css @import)
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
