@@ -18,25 +18,31 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
 
   return (
     <article className="animate-rise-in">
-      {/* Media slot — inline SVG diagram, or mediaUrl (GIF/MP4) when provided */}
-      <div className="relative rounded-3xl overflow-hidden bg-sunken aspect-[5/3] flex items-center justify-center">
+      {/* Media slot — inline SVG diagram, or mediaUrl (GIF/MP4) when provided.
+          Kept short so the timer lands above the fold on a phone. */}
+      <div className="relative rounded-3xl overflow-hidden bg-sunken aspect-[16/9] flex items-center justify-center">
         {drill.mediaUrl ? (
           <img src={drill.mediaUrl} alt={`Demo animation for ${drill.title}`} className="w-full h-full object-cover" loading="lazy" />
         ) : (
-          <div className="w-3/4 max-w-[260px] h-full py-3 text-body-text">
+          <div className="w-2/3 max-w-[220px] h-full py-2 text-body-text">
             <DrillDiagram kind={drill.diagram} />
           </div>
         )}
-        <span className="absolute top-3 left-3 px-3 min-h-[28px] flex items-center rounded-full bg-surface/90 backdrop-blur-sm text-xs font-bold text-ink">
-          {drill.category}
-        </span>
       </div>
 
-      <h3 className="text-lg font-extrabold text-ink tracking-tight mt-4">{drill.title}</h3>
+      <h3 className="text-lg font-extrabold text-ink tracking-tight mt-3.5">{drill.title}</h3>
       <p className="text-sm text-body-text mt-0.5">{drill.setup}</p>
 
+      {/* Timer sits directly under the setup — starting a round must never
+          require scrolling past the teaching content. */}
+      {timerActive && (
+        <div className="mt-4">
+          <DrillTimer drillId={drill.id} />
+        </div>
+      )}
+
       {/* Coaching cues */}
-      <ul className="mt-3 space-y-1.5">
+      <ul className="mt-4 pt-4 border-t border-stroke/60 space-y-1.5">
         {drill.cues.map(cue => (
           <li key={cue} className="flex items-start gap-2 text-sm font-semibold text-ink">
             <span className="w-1.5 h-1.5 rounded-full bg-brand-500 mt-[7px] shrink-0" aria-hidden="true" />
@@ -60,13 +66,6 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
           <p className="text-sm text-ink mt-0.5">{drill.pro}</p>
         </div>
       </div>
-
-      {/* Built-in timer */}
-      {timerActive && (
-        <div className="mt-4 pt-4 border-t border-stroke/60">
-          <DrillTimer drillId={drill.id} />
-        </div>
-      )}
 
       {/* Completion CTA */}
       <button

@@ -5,7 +5,8 @@ import {
   currentWeeklyStreak, completedWeeksTotal, longestWeeklyStreak,
   totalHabitLogs, countHabit, type SoccerData,
 } from './store';
-import { BADGES, HABITS, type HabitId } from './data';
+import { BADGES, HABITS, drillById, type HabitId } from './data';
+import SessionCoach from './SessionCoach';
 
 interface TodayTabProps {
   data: SoccerData;
@@ -25,6 +26,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
   const [editWhich, setEditWhich] = useState<Which | null>(null);
   const [editValue, setEditValue] = useState(0);
   const [celebrate, setCelebrate] = useState<string | null>(null);
+  const [sessionHabit, setSessionHabit] = useState<HabitId | null>(null);
 
   const today = todayKey();
   const week = useMemo(() => weekKeys(new Date()), []);
@@ -111,7 +113,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
             <h2 id="today-habits-heading" className="text-xl font-extrabold text-ink tracking-tight">
               Today's habits
             </h2>
-            <p className="text-xs text-muted mt-0.5">Tap a habit when it's done.</p>
+            <p className="text-xs text-muted mt-0.5">Tap a habit for a coached session — or the circle to check it off.</p>
           </div>
           <span
             className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
@@ -130,25 +132,30 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
             const drill = habit.drillIds.length > 0 ? habit.drillIds[0] : null;
             return (
               <div key={habit.id} className="flex items-stretch border-t border-stroke/60 first:border-t-0">
+                {/* Quick toggle — for checking off without a full session */}
                 <button
                   type="button"
                   onClick={() => onToggleHabit(habit.id)}
                   aria-pressed={done}
-                  aria-label={`${habit.title} — ${done ? 'completed today, tap to undo' : 'tap to check off'}`}
-                  className="press flex-1 min-h-[60px] pl-4 pr-2 py-2.5 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
+                  aria-label={`${habit.title} — ${done ? 'completed today, tap to undo' : 'tap to check off without a session'}`}
+                  className="press w-14 shrink-0 flex items-center justify-start pl-4 hover:bg-sunken/40"
                 >
                   <span
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                      done ? 'bg-brand-700 border-brand-700 text-white' : 'border-stroke text-brand-400'
+                      done ? 'bg-brand-700 border-brand-700 text-white' : 'border-stroke bg-surface'
                     }`}
                     aria-hidden="true"
                   >
-                    {done ? (
-                      <Check className="w-4 h-4" strokeWidth={3} />
-                    ) : (
-                      <span className="w-2 h-2 rounded-full bg-current" />
-                    )}
+                    {done && <Check className="w-4 h-4" strokeWidth={3} />}
                   </span>
+                </button>
+                {/* Main tap — launches the coach-led guided session */}
+                <button
+                  type="button"
+                  onClick={() => setSessionHabit(habit.id)}
+                  aria-label={`Start coached session: ${habit.title}`}
+                  className="press flex-1 min-w-0 min-h-[60px] py-2.5 pr-1 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
+                >
                   <span className="flex-1 min-w-0">
                     <span className={`block text-[15px] font-bold leading-snug ${done ? 'text-muted' : 'text-ink'}`}>
                       {habit.title}
@@ -256,24 +263,23 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
 
         <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
           <div>
-            <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
+            <div className="px-4 pt-3.5 pb-2">
               <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">Personal bests</h3>
-              <span className="text-[10px] text-muted">Tap a score to update</span>
             </div>
-            <div className="grid grid-cols-3 divide-x divide-stroke/60">
-              <PBStat
+            <div role="list" aria-label="Personal bests">
+              <PBRow
                 label="Juggling PB"
                 value={`${data.records.jugglePb}`}
                 unit="touches"
                 onClick={() => openEdit('jugglePb')}
               />
-              <PBStat
+              <PBRow
                 label="50 wall passes"
                 value={data.records.wallPb === null ? '—' : `${data.records.wallPb}`}
                 unit="seconds"
                 onClick={() => openEdit('wallPb')}
               />
-              <PBStat
+              <PBRow
                 label="Weekly streak"
                 value={`${Math.max(longest, streak)}`}
                 unit="weeks best"
@@ -301,7 +307,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
                     >
                       {isUnlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
                     </span>
-                    <span className={`text-[10px] font-bold leading-tight ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
+                    <span className={`text-[11px] font-bold leading-tight ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
                       {badge.title}
                     </span>
                     <span className="sr-only">{isUnlocked ? 'Unlocked.' : `Locked. ${badge.hint}.`}</span>
@@ -371,11 +377,27 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
           </div>
         )}
       </section>
+
+      {/* Coach-led guided session — opened by tapping a habit row */}
+      {sessionHabit && (() => {
+        const habit = HABITS.find(h => h.id === sessionHabit);
+        const drill = habit ? drillById(habit.drillIds[0]) : undefined;
+        if (!habit || !drill) return null;
+        return (
+          <SessionCoach
+            habit={habit}
+            drill={drill}
+            alreadyDone={doneToday.includes(habit.id)}
+            onClose={() => setSessionHabit(null)}
+            onMarkHabit={onToggleHabit}
+          />
+        );
+      })()}
     </div>
   );
 }
 
-function PBStat({
+function PBRow({
   label, value, unit, onClick, readOnly = false,
 }: {
   label: string;
@@ -384,31 +406,35 @@ function PBStat({
   onClick?: () => void;
   readOnly?: boolean;
 }) {
-  const inner = (
+  const content = (
     <>
-      <span className="text-[22px] font-extrabold text-ink tabular leading-none">{value}</span>
-      <span className="mt-1 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted leading-tight text-center">
-        {label}
-        {!readOnly && <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      <span className="flex items-center gap-1.5 min-w-0">
+        <span className="text-[15px] font-semibold text-ink truncate">{label}</span>
+        {!readOnly && <Pencil className="w-3.5 h-3.5 text-muted shrink-0" aria-hidden="true" />}
       </span>
-      <span className="text-[10px] text-muted/80 leading-tight mt-0.5">{unit}</span>
+      <span className="shrink-0 text-base font-extrabold text-ink tabular leading-none">
+        {value}
+        <span className="ml-1 text-xs font-bold text-muted">{unit}</span>
+      </span>
     </>
   );
 
-  const classes = 'min-h-[80px] w-full px-2 py-3 flex flex-col items-center justify-center text-center';
+  const classes =
+    'w-full min-h-[52px] px-4 py-2.5 flex items-center justify-between gap-3 border-t border-stroke/60 first:border-t-0';
 
   if (readOnly) {
-    return <div className={classes}>{inner}</div>;
+    return <div className={classes} role="listitem">{content}</div>;
   }
 
   return (
     <button
       type="button"
       onClick={onClick}
+      role="listitem"
       aria-label={`${label}: ${value} ${unit}. Tap to update.`}
-      className={`press ${classes} hover:bg-sunken/50 active:bg-sunken/70`}
+      className={`press text-left ${classes} hover:bg-sunken/40 active:bg-sunken/60`}
     >
-      {inner}
+      {content}
     </button>
   );
 }

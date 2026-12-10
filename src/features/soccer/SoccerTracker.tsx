@@ -75,7 +75,7 @@ export default function SoccerTracker() {
   const doneToday = data.logs[todayKey()] || [];
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden">
+    <div className="flex-1 flex flex-col h-full min-h-0 overflow-hidden">
       <header className="pt-safe pb-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <h1 className="text-xl font-extrabold text-ink tracking-tight">Soccer Training</h1>
