@@ -494,7 +494,6 @@ export default function App() {
         {view === 'admin' ? (
           <AdminPanel
             onBack={() => setView('calendar')}
-            onRoleUpdate={setUserRole}
           />
         ) : view === 'soccer' ? (
           <SoccerTracker />
@@ -569,9 +568,7 @@ export default function App() {
                   >
                     <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New event</span>
                   </button>
-                  {/* Reachable by every member: non-admins see the passcode
-                      gate — this is the only bootstrap path to the first
-                      admin. The panel and backend enforce everything. */}
+                  {/* Open to every member — everyone is an admin now. */}
                   <button
                     onClick={() => setView('admin')}
                     aria-label="Admin panel"

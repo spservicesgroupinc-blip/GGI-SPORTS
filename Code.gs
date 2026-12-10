@@ -64,11 +64,6 @@ function onOpen() {
  * headers, and seeds default settings. Safe to run repeatedly.
  */
 
-/** Plaintext of an admin passcode generated during THIS execution — lets
- *  setup() display the freshly generated code even though only its hash
- *  is stored in the sheet. */
-let seededAdminPasscode_ = null;
-
 function setup() {
   const ss = setupSheets(true);
   let userCount = 0;
@@ -76,26 +71,13 @@ function setup() {
   for (let i = 1; i < users.length; i++) {
     if (users[i][0]) userCount++;
   }
-  // Surface the admin passcode so the owner can hand it to club admins.
-  let adminPasscode = "";
-  const settingRows = ss.getSheetByName(SHEETS.SETTINGS).getDataRange().getValues();
-  for (let i = 1; i < settingRows.length; i++) {
-    if (settingRows[i][0] === "admin_passcode") adminPasscode = String(settingRows[i][1]);
-  }
-  // A hashed passcode can't be displayed (that's the point of hashing it).
-  // A fresh setup gets the plaintext from this same execution's seeding;
-  // an older deployment still shows its stored plaintext until the first
-  // successful verify migrates it to a hash.
-  if (isValidPasswordRecord_(adminPasscode)) {
-    adminPasscode = seededAdminPasscode_ || "(hashed — shown only when first generated)";
-  }
   const message =
     "Setup complete.\n\n" +
     "Database: " + ss.getName() + "\n" +
     "URL: " + ss.getUrl() + "\n" +
     "Members: " + userCount + "\n\n" +
-    "Admin passcode: " + (adminPasscode || "(missing — run setup again)") + "\n" +
-    "Keep this private. Admins can change it in the app: Admin → Security.\n\n" +
+    "Every member has full admin capabilities — there is no admin\n" +
+    "passcode or role system anymore.\n\n" +
     "Next: Deploy → New deployment → Web app\n" +
     "Execute as: Me · Access: Anyone\n" +
     "Then paste the /exec URL into the app's .env.local\n" +
@@ -121,10 +103,6 @@ function diagnose() {
         problems.push(name + ": header column " + (c + 1) + " is '" + actual[c] + "', expected '" + expected[c] + "'");
       }
     }
-  }
-  const settings = ss.getSheetByName(SHEETS.SETTINGS).getDataRange().getValues();
-  if (!settings.some(r => r[0] === "admin_passcode")) {
-    problems.push("Settings: admin_passcode missing (will be recreated on next request)");
   }
   if (!PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY")) {
     problems.push("Avatar builder: OPENROUTER_API_KEY Script Property is missing. Set it in Project Settings â Script Properties.");
@@ -267,12 +245,6 @@ function setupSheets(force) {
   }
   const formatsApplied = props.getProperty("TEXT_FORMATS_V2") === "1";
   if (!formatsApplied) needsRepair = true;
-  if (!needsRepair) {
-    const settings = ss.getSheetByName(SHEETS.SETTINGS);
-    const existing = settings.getDataRange().getValues();
-    const seeded = existing.some(r => r[0] === "admin_passcode");
-    if (!seeded) needsRepair = true;
-  }
 
   if (!needsRepair) {
     props.setProperty("SCHEMA_CHECKED_AT", String(Date.now()));
@@ -319,23 +291,8 @@ function setupSheets(force) {
       props.setProperty("TEXT_FORMATS_V2", "1");
     }
 
-    // Seed settings (idempotent). The admin passcode is random — a fresh
-    // deployment must never accept a guessable default like "1234".
-    const settings = ss.getSheetByName(SHEETS.SETTINGS);
-    const existing = settings.getDataRange().getValues();
-    let hasPasscode = false;
-    for (let i = 1; i < existing.length; i++) {
-      if (String(existing[i][0]) === "admin_passcode") hasPasscode = true;
-    }
-    if (!hasPasscode) {
-      const passcode = generatePasscode_();
-      // Stored hashed — anyone who can read the spreadsheet must not be
-      // able to read the admin passcode off it. The plaintext exists only
-      // in this execution (for setup()'s display) and in the execution log.
-      settings.appendRow(["admin_passcode", makePasswordRecord_(passcode)]);
-      seededAdminPasscode_ = passcode;
-      Logger.log("Generated admin passcode: " + passcode);
-    }
+    // Seed settings (idempotent). The legacy admin_passcode row is no longer
+    // used — the role system was removed and every member is an admin.
   });
 
   props.setProperty("SCHEMA_CHECKED_AT", String(Date.now()));
@@ -405,15 +362,6 @@ function doPost(e) {
         break;
       case "getMembers":
         data = getMembers(town);
-        break;
-      case "verifyAdminPasscode":
-        data = verifyAdminPasscode(payload.passcode, userId);
-        break;
-      case "updateAdminPasscode":
-        data = updateAdminPasscode(payload.newPasscode, userId);
-        break;
-      case "updateUserRole":
-        data = updateUserRole(payload.targetUserId, payload.newRole, userId);
         break;
       case "getMessages":
         data = getMessages(town);
@@ -508,22 +456,9 @@ function isValidPasswordRecord_(stored) {
   return String(stored || "").indexOf("sha256:") === 0;
 }
 
-function generatePasscode_() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = Utilities.computeDigest(
-    Utilities.DigestAlgorithm.SHA_256,
-    Utilities.getUuid(),
-    Utilities.Charset.UTF_8
-  );
-  let out = "";
-  for (let i = 0; i < 10; i++) out += chars.charAt(Math.abs(bytes[i]) % chars.length);
-  return out;
-}
-
 function handleRegister(fullName, password, town) {
-  // Locked: the duplicate-name scan, the append, and the "first user becomes
-  // admin" decision must be atomic — two simultaneous signups would otherwise
-  // both pass the check and both append (and possibly both become admin).
+  // Locked: the duplicate-name scan and the append must be atomic — two
+  // simultaneous signups would otherwise both pass the check and both append.
   const name = String(fullName || "").trim();
   if (name.length < 2 || name.length > 40) throw new Error("Name must be 2–40 characters.");
   const pass = String(password || "");
@@ -541,7 +476,8 @@ function handleRegister(fullName, password, town) {
     }
 
     const userId = generateId();
-    const role = data.length === 1 ? "admin" : "user";
+    // Every member is an admin — the club removed the role distinction.
+    const role = "admin";
     const townsStr = JSON.stringify(town ? [town] : []);
 
     sheet.appendRow([userId, name, makePasswordRecord_(pass), role, new Date().toISOString(), townsStr]);
@@ -573,7 +509,8 @@ function handleLogin(fullName, password) {
         let parsed = [];
         try { parsed = JSON.parse(townsStr); } catch (e) {}
         if (!Array.isArray(parsed)) parsed = [];
-        const session = generateSession(data[i][0], data[i][1], data[i][3] || "user", JSON.stringify(parsed));
+        // Every member is an admin — sessions always carry the admin role.
+        const session = generateSession(data[i][0], data[i][1], "admin", JSON.stringify(parsed));
         session.avatarUrl = data[i][7] || "";
         return session;
       }
@@ -654,86 +591,6 @@ function handleLogout(token) {
 /* ============================================================
    Admin Logic
    ============================================================ */
-
-function verifyAdminPasscode(passcode, userId) {
-  // Rate-limit guesses: the passcode promotes the caller to admin, so an
-  // unthrottled endpoint would let anyone brute-force their way in.
-  const cache = CacheService.getScriptCache();
-  const attemptKey = "admin_try_" + userId;
-  const attempts = Number(cache.get(attemptKey) || 0);
-  if (attempts >= 5) {
-    throw new Error("Too many attempts — wait 10 minutes and try again.");
-  }
-
-  return withLock_(function () {
-    const ss = getDb();
-    const sheet = ss.getSheetByName(SHEETS.SETTINGS);
-    const data = sheet.getDataRange().getValues();
-    const passIdx = findRowIndex_(data, 0, "admin_passcode");
-    const stored = passIdx === -1 ? null : String(data[passIdx][1]);
-
-    // passwordMatches_ accepts the current "sha256:salt:hash" format and
-    // legacy plaintext rows from before this migration.
-    if (stored !== null && passwordMatches_(stored, String(passcode))) {
-      // Upgrade a legacy plaintext passcode to a salted hash on first use —
-      // same migration rule as legacy user passwords at login.
-      if (!isValidPasswordRecord_(stored)) {
-        sheet.getRange(passIdx + 1, 2).setValue(makePasswordRecord_(passcode));
-      }
-      cache.remove(attemptKey);
-      const usersSheet = ss.getSheetByName(SHEETS.USERS);
-      const usersData = usersSheet.getDataRange().getValues();
-      for (let i = 1; i < usersData.length; i++) {
-        if (usersData[i][0] === userId && usersData[i][3] !== "admin") {
-          usersSheet.getRange(i + 1, 4).setValue("admin");
-          break;
-        }
-      }
-      return { success: true };
-    }
-    cache.put(attemptKey, String(attempts + 1), 600);
-    throw new Error("Invalid passcode");
-  });
-}
-
-function updateAdminPasscode(newPasscode, userId) {
-  if (getUserRole(userId) !== "admin")
-    throw new Error("Only admins can change the passcode");
-  const pass = String(newPasscode || "").trim();
-  if (pass.length < 6) throw new Error("Passcode must be at least 6 characters.");
-
-  return withLock_(function () {
-    const ss = getDb();
-    const sheet = ss.getSheetByName(SHEETS.SETTINGS);
-    const data = sheet.getDataRange().getValues();
-
-    // Stored hashed, same format as user passwords — never as plaintext.
-    const i = findRowIndex_(data, 0, "admin_passcode");
-    if (i !== -1) {
-      sheet.getRange(i + 1, 2).setValue(makePasswordRecord_(pass));
-      return { success: true };
-    }
-
-    sheet.appendRow(["admin_passcode", makePasswordRecord_(pass)]);
-    return { success: true };
-  });
-}
-
-function updateUserRole(targetUserId, newRole, userId) {
-  if (getUserRole(userId) !== "admin")
-    throw new Error("Only admins can change roles");
-
-  return withLock_(function () {
-    const ss = getDb();
-    const sheet = ss.getSheetByName(SHEETS.USERS);
-    const data = sheet.getDataRange().getValues();
-
-    const i = findRowIndex_(data, 0, targetUserId);
-    if (i === -1) throw new Error("User not found");
-    sheet.getRange(i + 1, 4).setValue(newRole);
-    return { success: true };
-  });
-}
 
 /* ============================================================
    Data Logic
@@ -851,21 +708,13 @@ function addEvent(evtData, userId, town) {
 function deleteEvent(eventId, userId) {
   if (!eventId) throw new Error("Event not found");
 
-  // Resolve the role before taking the lock so the critical section only
-  // covers the events/registrations writes.
-  const isAdmin = getUserRole(userId) === "admin";
-
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.EVENTS);
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (data[i][0] === eventId) {
-        // The organizer (creator) or an admin can delete an event.
-        const isCreator = data[i][6] === userId;
-        if (!isCreator && !isAdmin) {
-          throw new Error("Only the organizer or an admin can delete this event.");
-        }
+        // Every member is an admin — anyone can remove any event.
         sheet.deleteRow(i + 1);
         // Clean up stale registrations for the deleted event (batched).
         deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) {
@@ -1026,12 +875,6 @@ function updateHeartbeat(userId) {
     sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
     return { success: true };
   }, 5000);
-}
-
-function getUserRole(userId) {
-  const data = getDb().getSheetByName(SHEETS.USERS).getDataRange().getValues();
-  const roleRow = findRowIndex_(data, 0, userId);
-  return roleRow === -1 ? "user" : data[roleRow][3];
 }
 
 /* ============================================================

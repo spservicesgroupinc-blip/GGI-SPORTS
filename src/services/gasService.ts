@@ -145,7 +145,8 @@ function hydrateSession() {
     sessionToken = session.token;
     currentUserId = session.userId;
     currentFullName = session.fullName;
-    currentRole = session.role === 'admin' ? 'admin' : 'user';
+    // Every member is an admin — the role system was removed.
+    currentRole = 'admin';
     currentTowns = Array.isArray(session.towns) ? session.towns : [];
     activeTown = session.activeTown || (currentTowns.length > 0 ? currentTowns[0] : null);
     currentAvatarUrl = session.avatarUrl || null;
@@ -161,7 +162,8 @@ function startSession(data: any) {
   sessionToken = data.token;
   currentUserId = data.userId;
   currentFullName = data.fullName;
-  currentRole = data.role === 'admin' ? 'admin' : 'user';
+  // Every member is an admin — the role system was removed.
+  currentRole = 'admin';
   currentTowns = data.towns || [];
   activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
   currentAvatarUrl = data.avatarUrl || null;
