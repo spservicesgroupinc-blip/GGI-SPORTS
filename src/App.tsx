@@ -569,15 +569,16 @@ export default function App() {
                   >
                     <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New event</span>
                   </button>
-                  {userRole === 'admin' && (
-                    <button
-                      onClick={() => setView('admin')}
-                      aria-label="Admin panel"
-                      className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke hover:text-ink text-body-text text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
-                    >
-                      <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
-                    </button>
-                  )}
+                  {/* Reachable by every member: non-admins see the passcode
+                      gate — this is the only bootstrap path to the first
+                      admin. The panel and backend enforce everything. */}
+                  <button
+                    onClick={() => setView('admin')}
+                    aria-label="Admin panel"
+                    className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke hover:text-ink text-body-text text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
+                  >
+                    <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
+                  </button>
                 </div>
               </header>
 
