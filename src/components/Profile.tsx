@@ -1,9 +1,29 @@
-import { useState, useEffect } from 'react';
-import { User, Check, Edit2, AlertCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
+import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
   onBack: () => void;
+}
+
+type ThemeMode = 'light' | 'dark' | 'system';
+
+const THEME_OPTIONS: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
+  { mode: 'light', label: 'Light', icon: Sun },
+  { mode: 'dark', label: 'Dark', icon: Moon },
+  { mode: 'system', label: 'System', icon: MonitorCog },
+];
+
+function applyThemeMode(mode: ThemeMode) {
+  localStorage.setItem('ggi_theme', mode);
+  const effective =
+    mode === 'system'
+      ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : mode;
+  document.documentElement.dataset.theme = effective;
+  const meta = document.querySelector('meta[name="theme-color"]') as HTMLMetaElement | null;
+  if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
 export default function Profile({ onBack }: ProfileProps) {
@@ -11,17 +31,32 @@ export default function Profile({ onBack }: ProfileProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
-  
+  const [saved, setSaved] = useState(false);
+  const [themeMode, setThemeMode] = useState<ThemeMode>(
+    () => (localStorage.getItem('ggi_theme') as ThemeMode) || 'light'
+  );
+  const [avatarUrl, setAvatarUrl] = useState<string>(() => gasAuth.getAvatarUrl());
+
+  // Delete account (CMP-02)
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+
+  const handleTheme = (mode: ThemeMode) => {
+    setThemeMode(mode);
+    applyThemeMode(mode);
+  };
+
   const handleSave = async () => {
     if (!fullName.trim()) return;
     setIsSaving(true);
     setError('');
     try {
       await fetchFromGas('updateProfile', { fullName: fullName.trim() });
-      const currentSession = JSON.parse(localStorage.getItem('gas_session') || '{}');
-      currentSession.fullName = fullName.trim();
-      localStorage.setItem('gas_session', JSON.stringify(currentSession));
+      gasAuth.setFullName(fullName.trim());
       setIsEditing(false);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update profile');
     } finally {
@@ -29,75 +64,205 @@ export default function Profile({ onBack }: ProfileProps) {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
+    setIsDeleting(true);
+    setDeleteError('');
+    try {
+      await fetchFromGas('deleteAccount');
+      // Tell the Login screen why the session ended (STA-08: explicit end state)
+      localStorage.setItem('ggi_account_deleted', '1');
+      gasAuth.logout();
+      window.dispatchEvent(new Event('gas-unauthorized'));
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete account. Try again or contact support.');
+      setIsDeleting(false);
+    }
+  };
+
   return (
-    <div className="flex-1 overflow-y-auto bg-neutral-950 p-4 md:p-8 pb-24 md:pb-8">
-      <div className="max-w-2xl mx-auto">
-        <h1 className="text-2xl font-bold text-white mb-6">Your Profile</h1>
-        
-        <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-          <div className="flex items-start justify-between mb-6">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 bg-cyan-900 text-cyan-400 rounded-full flex items-center justify-center text-2xl font-bold uppercase">
-                {fullName.substring(0, 2)}
-              </div>
-              <div>
-                <h2 className="text-lg font-semibold text-white">Personal Information</h2>
-                <p className="text-sm text-neutral-400">Update your details</p>
-              </div>
-            </div>
-            {!isEditing && (
-              <button 
-                onClick={() => setIsEditing(true)}
-                className="flex items-center gap-2 px-3 py-1.5 bg-neutral-800 text-neutral-300 rounded-lg text-sm font-medium hover:bg-neutral-700 transition-colors"
-              >
-                <Edit2 className="w-4 h-4" /> Edit
-              </button>
-            )}
-          </div>
-          
-          {error && (
-            <div className="mb-4 p-3 bg-red-900/30 border border-red-900/50 rounded-xl flex items-center gap-2 text-red-400 text-sm">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              {error}
-            </div>
-          )}
-          
-          <div className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-neutral-400 mb-1">Full Name</label>
-              {isEditing ? (
-                <input 
-                  type="text" 
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-2.5 text-white focus:border-cyan-500 outline-none"
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <header className="pt-safe pb-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
+        <h1 className="text-xl font-extrabold text-ink tracking-tight">Profile</h1>
+      </header>
+      <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-10">
+        <div className="max-w-2xl mx-auto space-y-6">
+
+          {/* Identity — avatar with gradient ring, no box around it */}
+          <div className="flex items-center gap-5 animate-rise-in pt-2">
+            <div className="p-1 rounded-full bg-gradient-to-br from-brand-300 to-brand-700 shadow-brand shrink-0">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={`${gasAuth.getFullName()} avatar`}
+                  className="w-16 h-16 bg-surface rounded-full object-cover"
+                  referrerPolicy="no-referrer"
                 />
               ) : (
-                <div className="text-white text-lg">{fullName}</div>
+                <div className="w-16 h-16 bg-surface rounded-full flex items-center justify-center text-xl font-extrabold text-brand-text uppercase">
+                  {gasAuth.getFullName().substring(0, 2)}
+                </div>
               )}
             </div>
-            
-            {isEditing && (
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-neutral-800">
-                <button 
-                  onClick={() => {
-                    setIsEditing(false);
-                    setFullName(gasAuth.getFullName());
-                    setError('');
-                  }}
-                  className="px-4 py-2 text-neutral-400 hover:text-white text-sm font-medium transition-colors"
+            <div className="min-w-0">
+              <h2 className="text-2xl font-extrabold text-ink tracking-tight truncate">{gasAuth.getFullName()}</h2>
+              <p className="flex items-center gap-1.5 text-sm text-brand-text font-semibold mt-0.5">
+                <Sparkles className="w-3.5 h-3.5" /> Club member
+              </p>
+            </div>
+          </div>
+
+          {/* Avatar Studio — selfie → generated avatar */}
+          <AvatarBuilder onAvatarChange={setAvatarUrl} />
+
+          {saved && (
+            <div role="status" className="animate-pop-in px-4 py-3 bg-success/10 rounded-2xl flex items-center gap-2 text-success-text text-sm font-semibold">
+              <Check className="w-4 h-4 shrink-0" /> Profile updated
+            </div>
+          )}
+
+          {/* Full name row */}
+          <section className="animate-rise-in animate-delay-100">
+            <div className="flex items-center justify-between px-1 mb-2">
+              <h3 className="text-sm font-bold text-ink uppercase tracking-wider">Full Name</h3>
+              {!isEditing && (
+                <button
+                  onClick={() => setIsEditing(true)}
+                  className="press flex items-center gap-1.5 min-h-[40px] px-3 text-brand-text rounded-full text-sm font-bold hover:bg-brand-100"
                 >
-                  Cancel
+                  <Edit2 className="w-4 h-4" /> Edit
                 </button>
-                <button 
-                  onClick={handleSave}
-                  disabled={isSaving || !fullName.trim()}
-                  className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-500 text-white px-5 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
-                >
-                  {isSaving ? 'Saving...' : <><Check className="w-4 h-4" /> Save Changes</>}
-                </button>
+              )}
+            </div>
+
+            {error && (
+              <div role="alert" className="mb-3 px-4 py-3 bg-danger/10 rounded-2xl flex items-center gap-2 text-danger-text text-sm">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {error}
               </div>
             )}
+
+            {isEditing ? (
+              <div className="space-y-3">
+                <input
+                  id="profile-name"
+                  type="text"
+                  autoComplete="name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={`w-full min-h-[48px] bg-surface border rounded-full px-5 text-ink text-base outline-none shadow-soft transition-colors ${
+                    error ? 'border-danger animate-shake' : 'border-stroke focus:border-brand-500'
+                  }`}
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    onClick={() => {
+                      setIsEditing(false);
+                      setFullName(gasAuth.getFullName());
+                      setError('');
+                    }}
+                    className="press min-h-[44px] px-5 text-body-text hover:text-ink text-sm font-semibold rounded-full"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={isSaving || !fullName.trim()}
+                    className="press flex items-center gap-2 min-h-[44px] bg-brand-700 hover:bg-brand-600 text-white px-6 rounded-full text-sm font-bold shadow-brand disabled:opacity-40"
+                  >
+                    {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                    {isSaving ? 'Saving…' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-lg text-ink font-semibold px-1">{gasAuth.getFullName()}</div>
+            )}
+          </section>
+
+          {/* Appearance — light is the normal mode */}
+          <section className="animate-rise-in animate-delay-200">
+            <h3 className="text-sm font-bold text-ink uppercase tracking-wider px-1 mb-2">Appearance</h3>
+            <div className="flex items-center gap-1 p-1.5 bg-sunken rounded-full" role="radiogroup" aria-label="Theme">
+              {THEME_OPTIONS.map(({ mode, label, icon: Icon }) => (
+                <button
+                  key={mode}
+                  role="radio"
+                  aria-checked={themeMode === mode}
+                  onClick={() => handleTheme(mode)}
+                  className={`press flex-1 flex items-center justify-center gap-2 min-h-[42px] rounded-full text-sm font-semibold transition-colors ${
+                    themeMode === mode ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" /> {label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-muted mt-2 px-1">
+              {themeMode === 'system' ? 'Following your device setting.' : themeMode === 'dark' ? 'Dark mode on.' : 'Bright mode — the default look.'}
+            </p>
+          </section>
+
+          {/* Danger zone — tinted wash, no heavy border box */}
+          <section className="animate-rise-in animate-delay-300 rounded-3xl bg-danger/5 px-5 py-5">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-danger/10 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-5 h-5 text-danger" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 className="text-base font-bold text-ink">Delete Account</h2>
+                <p className="text-sm text-body-text mt-1 max-w-sm">
+                  Permanently removes your profile, event registrations, and messages. This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {deleteError && (
+              <div role="alert" className="mt-4 px-4 py-3 bg-danger/10 rounded-2xl flex items-center gap-2 text-danger-text text-sm">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {deleteError}
+              </div>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              {!confirmingDelete ? (
+                <button
+                  onClick={handleDeleteAccount}
+                  className="press min-h-[44px] px-5 rounded-full bg-danger/10 text-danger text-sm font-bold hover:bg-danger/20"
+                >
+                  Delete Account
+                </button>
+              ) : (
+                <>
+                  <span className="text-sm font-bold text-danger flex-1 min-w-0">Are you sure? This is permanent.</span>
+                  <button
+                    onClick={() => setConfirmingDelete(false)}
+                    className="press min-h-[44px] px-5 bg-surface border border-stroke text-body-text hover:text-ink text-sm font-semibold rounded-full"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleDeleteAccount}
+                    disabled={isDeleting}
+                    className="press flex items-center gap-2 min-h-[44px] px-5 rounded-full bg-danger-fill hover:bg-danger text-white text-sm font-bold disabled:opacity-50"
+                  >
+                    {isDeleting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {isDeleting ? 'Deleting…' : 'Confirm Delete'}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-4 text-sm text-muted">
+            <a href="/privacy.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>
+            <span aria-hidden="true">·</span>
+            <a href="/terms.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Terms</a>
+            <span aria-hidden="true">·</span>
+            <a href="/support.html" className="inline-flex items-center min-h-[44px] hover:text-body-text underline underline-offset-2">Support</a>
           </div>
         </div>
       </div>

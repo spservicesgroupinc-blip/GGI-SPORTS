@@ -1,6 +1,17 @@
 /// <reference types="vite/client" />
 export const GAS_URL = (import.meta.env.NEXT_PUBLIC_GAS_WEB_APP_URL || import.meta.env.VITE_GAS_WEB_APP_URL) as string;
 
+const SESSION_KEY = 'ggi_session';
+
+interface StoredSession {
+  token: string;
+  userId: string;
+  fullName: string;
+  towns: string[];
+  activeTown: string | null;
+  avatarUrl?: string;
+}
+
 export async function callGas(payload: any) {
   if (!GAS_URL || !GAS_URL.startsWith('https://script.google.com')) {
     throw new Error('Please provide a valid Google Apps Script Web App URL (must start with https://script.google.com)');
@@ -20,7 +31,7 @@ export async function callGas(payload: any) {
     }
 
     const text = await response.text();
-    
+
     // Check if the response is actually an HTML login page due to wrong GAS deployment permissions
     if (text.trim().toLowerCase().startsWith('<!doctype html>') || text.includes('<html')) {
       throw new Error('Google Apps Script returned an HTML page. Ensure it is deployed with "Execute as: Me" and "Who has access: Anyone".');
@@ -32,7 +43,7 @@ export async function callGas(payload: any) {
     } catch (e) {
       throw new Error('Invalid JSON response from server.');
     }
-    
+
     if (!result.success) {
       if (result.error === 'unauthorized') {
         gasAuth.logout();
@@ -51,12 +62,48 @@ export async function callGas(payload: any) {
   }
 }
 
-// In-memory token storage (as per requirements)
+// Session state, hydrated from localStorage so refreshes keep the user signed in.
 let sessionToken: string | null = null;
 let currentUserId: string | null = null;
 let currentFullName: string | null = null;
 let currentTowns: string[] = [];
 let activeTown: string | null = null;
+let currentAvatarUrl: string | null = null;
+
+function persistSession() {
+  if (!sessionToken) {
+    localStorage.removeItem(SESSION_KEY);
+    return;
+  }
+  const session: StoredSession = {
+    token: sessionToken,
+    userId: currentUserId || '',
+    fullName: currentFullName || 'Member',
+    towns: currentTowns,
+    activeTown: activeTown,
+    avatarUrl: currentAvatarUrl || '',
+  };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+function hydrateSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return;
+    const session: StoredSession = JSON.parse(raw);
+    if (!session.token || !session.userId) return;
+    sessionToken = session.token;
+    currentUserId = session.userId;
+    currentFullName = session.fullName;
+    currentTowns = Array.isArray(session.towns) ? session.towns : [];
+    activeTown = session.activeTown || (currentTowns.length > 0 ? currentTowns[0] : null);
+    currentAvatarUrl = session.avatarUrl || null;
+  } catch (e) {
+    localStorage.removeItem(SESSION_KEY);
+  }
+}
+
+hydrateSession();
 
 export const gasAuth = {
   login: async (username: string, password: string) => {
@@ -67,6 +114,8 @@ export const gasAuth = {
     currentFullName = data.fullName;
     currentTowns = data.towns || [];
     activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
+    currentAvatarUrl = data.avatarUrl || null;
+    persistSession();
     return data;
   },
   register: async (username: string, password: string, town: string) => {
@@ -76,6 +125,8 @@ export const gasAuth = {
     currentFullName = data.fullName;
     currentTowns = data.towns || [];
     activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
+    currentAvatarUrl = data.avatarUrl || null;
+    persistSession();
     return data;
   },
   logout: () => {
@@ -84,13 +135,29 @@ export const gasAuth = {
     currentFullName = null;
     currentTowns = [];
     activeTown = null;
+    currentAvatarUrl = null;
+    persistSession();
   },
   getToken: () => sessionToken,
   getUserId: () => currentUserId,
   getFullName: () => currentFullName || 'Member',
+  getAvatarUrl: () => currentAvatarUrl || '',
+  /** Keeps the in-memory + persisted avatar in sync after generation/reset. */
+  setAvatarUrl: (url: string) => {
+    currentAvatarUrl = url || null;
+    persistSession();
+  },
+  /** Keeps the in-memory + persisted identity in sync after a profile rename. */
+  setFullName: (name: string) => {
+    currentFullName = name;
+    persistSession();
+  },
   getTowns: () => currentTowns,
+  setActiveTown: (town: string) => {
+    activeTown = town;
+    persistSession();
+  },
   getActiveTown: () => activeTown,
-  setActiveTown: (town: string) => { activeTown = town; },
   isAuthenticated: () => sessionToken !== null,
 };
 

@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, Bike, ArrowLeft, X, ChevronDown, UserSquare } from 'lucide-react';
+import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle } from 'lucide-react';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
 import Chat from './components/Chat';
@@ -13,9 +13,18 @@ import Profile from './components/Profile';
 import DirectMessages from './components/DirectMessages';
 import { fetchFromGas, gasAuth } from './services/gasService';
 
-type ViewMode = 'calendar' | 'admin' | 'chat' | 'dashboard' | 'profile' | 'dms';
+type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile';
 
 const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
+
+const STAGGER = ['', 'animate-delay-100', 'animate-delay-200', 'animate-delay-300', 'animate-delay-400'];
+
+const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof LayoutTemplate }[] = [
+  { view: 'dashboard', label: 'Dashboard', icon: LayoutTemplate },
+  { view: 'calendar', label: 'Events', icon: Calendar },
+  { view: 'inbox', label: 'Inbox', icon: MessageSquare },
+  { view: 'profile', label: 'Profile', icon: UserSquare },
+];
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(gasAuth.isAuthenticated());
@@ -24,7 +33,7 @@ export default function App() {
   const [activeTown, setActiveTown] = useState<string | null>(gasAuth.getActiveTown());
   const [userTowns, setUserTowns] = useState<string[]>(gasAuth.getTowns());
   const [isSwitchingTown, setIsSwitchingTown] = useState(false);
-  
+
   const [events, setEvents] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
   const [directMessages, setDirectMessages] = useState<any[]>([]);
@@ -32,11 +41,29 @@ export default function App() {
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [selectedEventUrlId, setSelectedEventUrlId] = useState<string | null>(null);
   const [registeringEventId, setRegisteringEventId] = useState<string | null>(null);
+  const [registerError, setRegisterError] = useState<{ eventId: string; message: string } | null>(null);
+
+  // Event board search & filter
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dateFilter, setDateFilter] = useState<'all' | 'week'>('all');
+
+  // Connection health (FND-03): stale-data banner instead of silent failure
+  const [isStale, setIsStale] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<number | null>(null);
+
+  // Focused-task tracking so global bottom nav can hide (ERG-04)
+  const [dmThreadOpen, setDmThreadOpen] = useState(false);
+
+  // Inbox sub-tab: town-wide chat or direct messages
+  const [inboxTab, setInboxTab] = useState<'chat' | 'dms'>('chat');
+
+  // Inline town-join error (no native alerts)
+  const [townError, setTownError] = useState<string | null>(null);
 
   const [seenEventIds, setSeenEventIds] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('seenEventIds') || '[]'); } catch { return []; }
   });
-  
+
   const [seenMessageIds, setSeenMessageIds] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('seenMessageIds') || '[]'); } catch { return []; }
   });
@@ -70,13 +97,13 @@ export default function App() {
   }, [view, events]);
 
   useEffect(() => {
-    if (view === 'chat' && messages.length > 0) {
+    if (view === 'inbox' && inboxTab === 'chat' && messages.length > 0) {
       setSeenMessageIds(prev => {
         const newIds = messages.map(m => m.id).filter(id => !prev.includes(id));
         return newIds.length > 0 ? [...prev, ...newIds] : prev;
       });
     }
-  }, [view, messages]);
+  }, [view, inboxTab, messages]);
 
   useEffect(() => {
     if (directMessages.length > 0) {
@@ -94,9 +121,9 @@ export default function App() {
                     fromUser: fromMember.fullName,
                     fromUserId: fromMember.id
                 });
-                
+
                 try {
-                   if (navigator.vibrate) navigator.vibrate(200);
+                   if (navigator.vibrate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate(200);
                 } catch(e) {}
 
                 setTimeout(() => setActiveToast(null), 4000);
@@ -133,8 +160,11 @@ export default function App() {
         setDirectMessages(data.directMessages || []);
         setMembers(data.members || []);
       }
+      setIsStale(false);
+      setLastUpdated(Date.now());
     } catch (err) {
       console.error('Failed to poll data:', err);
+      setIsStale(true);
     }
   };
 
@@ -152,16 +182,32 @@ export default function App() {
     return () => {
       if (interval) clearInterval(interval);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, activeTown]);
 
   const handleRegister = async (eventId: string) => {
     setRegisteringEventId(eventId);
+    setRegisterError(null);
     try {
       await fetchFromGas('registerForEvent', { eventId });
-      await loadData();
-      alert('Successfully registered!');
+      // Optimistic confirmation — don't make the user wait on a full refetch (STA-08)
+      const myName = gasAuth.getFullName();
+      setEvents(prev => prev.map(e =>
+        e.id === eventId
+          ? { ...e, attendees: [...(e.attendees || []), myName], currentRegistrations: (e.currentRegistrations || 0) + 1 }
+          : e
+      ));
+      setRegisteringEventId(null);
+      loadData(); // reconcile in the background
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Failed to register');
+      const raw = error instanceof Error ? error.message : 'Failed to register';
+      const friendly =
+        raw === 'Already registered for this event'
+          ? "You're already registered for this event."
+          : raw === 'unauthorized'
+            ? 'Your session expired — please sign in again.'
+            : "Couldn't reach the club server. Check your connection and try again.";
+      setRegisterError({ eventId, message: friendly });
     } finally {
       setRegisteringEventId(null);
     }
@@ -170,116 +216,175 @@ export default function App() {
   const unreadEventsCount = events.filter(e => !seenEventIds.includes(e.id)).length;
   const unreadMessagesCount = messages.filter(m => !seenMessageIds.includes(m.id)).length;
   const unreadDirectMessagesCount = directMessages.filter(m => m.toUserId === gasAuth.getUserId() && !seenDirectMessageIds.includes(m.id)).length;
+  const unreadInboxCount = unreadMessagesCount + unreadDirectMessagesCount;
 
-  const handleLoginSuccess = (role?: string) => {
+  const handleLoginSuccess = (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => {
     setIsAuthenticated(true);
     if(role) setUserRole(role);
     setActiveTown(gasAuth.getActiveTown());
     setUserTowns(gasAuth.getTowns());
+    // Fresh signups land in the Avatar Studio; sign-ins go to the Dashboard.
+    if (opts?.initialView) setView(opts.initialView);
   };
 
   const handleTownChange = async (town: string) => {
     if (!town) return;
     setIsSwitchingTown(true);
+    setTownError(null);
     try {
       if (!userTowns.includes(town)) {
         const res = await fetchFromGas('addTownToUser', { townToAdd: town });
         setUserTowns(res.towns || [...userTowns, town]);
-        // Update gasAuth internal state if possible, though it reads from login. 
-        // We'll just rely on current run state unless they refresh.
       }
       gasAuth.setActiveTown(town);
       setActiveTown(town);
+      setSelectedEventUrlId(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to join town');
+      const raw = err instanceof Error ? err.message : 'Failed to join town';
+      setTownError(
+        raw === 'unauthorized'
+          ? 'Session expired — please sign in again.'
+          : `Couldn't join ${town}. Tap the town selector to retry.`
+      );
     } finally {
       setIsSwitchingTown(false);
     }
   };
 
-  if (!isAuthenticated) {
-    return <Login onLogin={handleLoginSuccess} />;
-  }
-
   const handleLogout = () => {
     gasAuth.logout();
     setIsAuthenticated(false);
-    setView('calendar');
+    setView('dashboard');
   };
 
   const selectedEvent = events.find(e => e.id === selectedEventUrlId);
 
+  // Focused tasks hide the global bottom nav (ERG-04)
+  const isFocusedTask = view === 'admin' || (view === 'dms' && dmThreadOpen);
+
+  // Filtered events for the board
+  const filteredEvents = events
+    .filter(e => {
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        if (!e.title?.toLowerCase().includes(q) && !e.location?.toLowerCase().includes(q)) return false;
+      }
+      if (dateFilter === 'week') {
+        const now = new Date();
+        const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+        const d = new Date(e.date);
+        return d >= new Date(now.setHours(0, 0, 0, 0)) && d <= weekAhead;
+      }
+      return true;
+    })
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  if (!isAuthenticated) {
+    return <Login onLogin={handleLoginSuccess} />;
+  }
+
+  const staleBanner = isStale && (
+    <div className="flex items-center gap-3 px-4 py-2.5 bg-warning/10 border-b border-warning/30 text-sm text-warning-text">
+      <WifiOff className="w-4 h-4 shrink-0" />
+      <span className="flex-1 min-w-0">
+        {lastUpdated === null
+          ? "Can't reach the server — no data loaded yet."
+          : (
+            <>
+              Can't reach the server — showing data from{' '}
+              <span className="tabular font-semibold">
+                {new Date(lastUpdated).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </>
+          )}
+      </span>
+      <button
+        onClick={loadData}
+        className="flex items-center gap-1.5 min-h-[44px] px-3 font-semibold rounded-lg bg-warning/15 hover:bg-warning/25 active:scale-[0.98] transition-all shrink-0"
+      >
+        <RefreshCw className="w-4 h-4" /> Retry
+      </button>
+    </div>
+  );
+
+  const townSelect = (compact: boolean) => (
+    <select
+      value={activeTown || ''}
+      onChange={(e) => handleTownChange(e.target.value)}
+      disabled={isSwitchingTown}
+      aria-label="Active town"
+      className={`min-h-[44px] rounded-full bg-sunken border border-stroke text-sm font-medium text-ink outline-none appearance-none focus:border-brand-500 disabled:opacity-50 ${
+        compact ? 'pl-3 pr-8' : 'w-full pl-3 pr-8'
+      }`}
+    >
+      <option value="" disabled>Select Town</option>
+      {TOWNS.map(t => (
+        <option key={t} value={t}>{t} {!userTowns.includes(t) ? '(Join)' : ''}</option>
+      ))}
+    </select>
+  );
+
   return (
-    <div className="h-[100dvh] w-screen bg-slate-950 text-slate-300 font-sans flex flex-col md:flex-row overflow-hidden select-none">
+    <div className="h-[100dvh] w-full text-body-text font-sans flex flex-col md:flex-row overflow-hidden">
       {/* Sidebar - Desktop */}
-      <aside className="hidden md:flex w-64 bg-slate-900/50 border-r border-slate-800 flex-col shrink-0">
+      <aside className="hidden md:flex w-64 bg-surface/80 backdrop-blur-md border-r border-stroke/60 flex-col shrink-0">
         <div className="p-6 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-indigo-900/50">
-             <span className="font-bold text-white text-lg">GGI</span>
+          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 rotate-[-4deg] shadow-brand flex items-center justify-center">
+             <span className="font-extrabold text-white text-lg">G</span>
           </div>
-          <span className="font-bold text-white tracking-tight text-lg">Youth Sports</span>
-        </div>
-        
-        <div className="px-4 pb-4 border-b border-slate-800">
-          <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider block mb-2">Active Town</label>
-          <div className="relative">
-            <select 
-              value={activeTown || ''}
-              onChange={(e) => handleTownChange(e.target.value)}
-              disabled={isSwitchingTown}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-3 pr-8 py-2 text-sm text-white focus:border-indigo-500 outline-none appearance-none disabled:opacity-50"
-            >
-              <option value="" disabled>Select Town</option>
-              {TOWNS.map(t => (
-                <option key={t} value={t}>{t} {!userTowns.includes(t) ? '(Join)' : ''}</option>
-              ))}
-            </select>
-            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-500 pointer-events-none" />
-          </div>
+          <span className="font-extrabold text-ink tracking-tight text-lg">Youth Sports</span>
         </div>
 
-        <nav className="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto">
-          <div className="px-3 pb-2 text-xs font-semibold text-slate-500 uppercase tracking-wider">Navigation</div>
-          <button onClick={() => setView('dashboard')} className={`relative flex w-full items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${view === 'dashboard' ? 'bg-indigo-900/20 text-indigo-400 font-medium' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
-            <LayoutTemplate className="w-5 h-5" /> <span>Dashboard</span>
-          </button>
-          <button onClick={() => setView('calendar')} className={`relative flex w-full items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${view === 'calendar' ? 'bg-indigo-900/20 text-indigo-400 font-medium' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
-            <Calendar className="w-5 h-5" /> <span>Event Board</span>
-            {unreadEventsCount > 0 && <span className="absolute right-3 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{unreadEventsCount}</span>}
-          </button>
-          <button onClick={() => setView('chat')} className={`relative flex w-full items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${view === 'chat' ? 'bg-indigo-900/20 text-indigo-400 font-medium' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
-            <MessageSquare className="w-5 h-5" /> <span>Messaging</span>
-            {unreadMessagesCount > 0 && <span className="absolute right-3 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{unreadMessagesCount}</span>}
-          </button>
-          <button onClick={() => setView('dms')} className={`relative flex w-full items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${view === 'dms' ? 'bg-indigo-900/20 text-indigo-400 font-medium' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
-            <Users className="w-5 h-5" /> <span>Direct Messages</span>
-            {unreadDirectMessagesCount > 0 && <span className="absolute right-3 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{unreadDirectMessagesCount}</span>}
-          </button>
-          <button onClick={() => setView('profile')} className={`relative flex w-full items-center gap-3 px-3 py-2.5 rounded-lg transition-all ${view === 'profile' ? 'bg-indigo-900/20 text-indigo-400 font-medium' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
-            <UserSquare className="w-5 h-5" /> <span>Profile</span>
-          </button>
+        <div className="px-4 pb-4 border-b border-stroke">
+          <label htmlFor="town-desktop" className="text-xs font-semibold text-muted uppercase tracking-wider block mb-2">Active Town</label>
+          <div className="relative">
+            {townSelect(false)}
+            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+          </div>
+          {townError && <p role="alert" className="mt-2 text-xs text-danger font-medium">{townError}</p>}
+        </div>
+
+        <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
+          <div className="px-3 pb-2 text-xs font-semibold text-muted uppercase tracking-wider">Navigation</div>
+          {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => (
+            <button key={v} onClick={() => setView(v)} className={`press relative flex w-full items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-full transition-colors ${view === v ? 'bg-brand-100 text-brand-text font-semibold' : 'text-body-text hover:bg-sunken hover:text-ink'}`}>
+              <Icon className={`w-5 h-5 ${view === v ? 'scale-110' : ''} transition-transform`} /> <span>{label}</span>
+              {v === 'calendar' && unreadEventsCount > 0 && <span className="absolute right-3 bg-info text-on-info text-xs font-bold px-1.5 py-0.5 rounded-full tabular">{unreadEventsCount}</span>}
+              {v === 'inbox' && unreadInboxCount > 0 && <span className="absolute right-3 bg-info text-on-info text-xs font-bold px-1.5 py-0.5 rounded-full tabular">{unreadInboxCount}</span>}
+            </button>
+          ))}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-4">
-          <div className="flex items-center justify-between gap-2 p-2.5 bg-slate-800/50 rounded-xl">
+        <div className="p-4 border-t border-stroke space-y-4">
+          <div className="flex items-center justify-between gap-2 p-2.5 bg-sunken rounded-xl">
             <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-indigo-700 flex items-center justify-center text-white text-xs font-bold shrink-0 uppercase shadow-lg shadow-indigo-900/50">
-                ME
-              </div>
+            {gasAuth.getAvatarUrl() ? (
+                <img
+                  src={gasAuth.getAvatarUrl()}
+                  alt="Your avatar"
+                  className="w-10 h-10 rounded-full object-cover shrink-0 bg-brand-100"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-brand-100 text-on-brand flex items-center justify-center text-xs font-bold shrink-0 uppercase">
+                  {gasAuth.getFullName().split(' ').map(n => n[0]).slice(0, 2).join('')}
+                </div>
+              )}
               <div className="flex-1 min-w-0">
-                <div className="text-sm text-white font-medium truncate">{gasAuth.getFullName()}</div>
-                <div className="text-[10px] text-slate-500 uppercase font-semibold">{userRole}</div>
+                <div className="text-sm text-ink font-medium truncate">{gasAuth.getFullName()}</div>
+                <div className="text-xs text-muted uppercase font-semibold">{userRole}</div>
               </div>
             </div>
-            <button 
+            <button
               onClick={handleLogout}
-              className="text-slate-500 hover:text-white transition-colors p-2 bg-slate-900 rounded-lg"
-              title="Logout"
+              className="p-3 text-muted hover:text-ink transition-colors rounded-xl hover:bg-surface"
+              title="Log out"
+              aria-label="Log out"
             >
-              <LogOut className="w-4 h-4" />
+              <LogOut className="w-5 h-5" />
             </button>
           </div>
-          <div className="text-center text-[10px] text-slate-600 px-2 mt-4 font-medium leading-tight">
+          <div className="text-center text-xs text-muted px-2 leading-snug">
             Grant, Grace, and Isaiah Russell are the owners of this club
           </div>
         </div>
@@ -287,111 +392,226 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+        {/* Global connection banner — covers every view (FND-03) */}
+        {staleBanner}
         {view === 'admin' ? (
-          <AdminPanel 
-            onBack={() => setView('calendar')} 
-            userRole={userRole} 
-            onRoleUpdate={setUserRole} 
+          <AdminPanel
+            onBack={() => setView('calendar')}
+            userRole={userRole}
+            onRoleUpdate={setUserRole}
           />
-        ) : view === 'chat' ? (
+        ) : view === 'inbox' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Chat onBack={() => setView('calendar')} key={activeTown} messages={messages} isLoading={isLoadingEvents} onRefresh={loadData} />
-          </main>
-        ) : view === 'dms' ? (
-          <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <DirectMessages onBack={() => setView('dashboard')} directMessages={directMessages} members={members} markDMsAsSeen={markDMsAsSeen} seenMessageIds={seenDirectMessageIds} />
+            <header className="pt-safe pb-3 flex items-center px-4 md:px-6 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">
+              <h2 className="text-xl font-extrabold text-ink tracking-tight flex-1">Inbox</h2>
+              <div className="grid grid-cols-2 p-1 bg-sunken rounded-full gap-1" role="tablist" aria-label="Inbox type">
+                <button
+                  role="tab"
+                  aria-selected={inboxTab === 'chat'}
+                  onClick={() => setInboxTab('chat')}
+                  className={`press min-h-[40px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'chat' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
+                >
+                  Town Chat
+                </button>
+                <button
+                  role="tab"
+                  aria-selected={inboxTab === 'dms'}
+                  onClick={() => setInboxTab('dms')}
+                  className={`press min-h-[40px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'dms' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
+                >
+                  Direct
+                </button>
+              </div>
+            </header>
+            {inboxTab === 'chat' ? (
+              <Chat key={activeTown} messages={messages} isLoading={isLoadingEvents} onRefresh={loadData} />
+            ) : (
+              <DirectMessages
+                onBack={() => setView('dashboard')}
+                directMessages={directMessages}
+                members={members}
+                markDMsAsSeen={markDMsAsSeen}
+                seenMessageIds={seenDirectMessageIds}
+                isLoading={isLoadingEvents}
+                onFocusedChange={setDmThreadOpen}
+              />
+            )}
           </main>
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <Profile onBack={() => setView('dashboard')} />
           </main>
         ) : view === 'dashboard' ? (
-          <Dashboard events={events} onViewEvents={() => setView('calendar')} />
+          <main className="flex-1 flex flex-col h-full overflow-hidden">
+            <Dashboard events={events} isLoading={isLoadingEvents} onViewEvents={() => setView('calendar')} />
+          </main>
         ) : (
           <div className="flex-1 flex overflow-hidden">
-            <main className="flex-1 flex flex-col h-full bg-slate-950 overflow-y-auto">
-              <header className="pt-safe pb-4 border-b border-slate-800 flex items-center justify-between px-4 md:px-8 bg-slate-950/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
-                <div className="flex-1 min-w-0 mr-4">
-                  <h1 className="text-xl md:text-2xl font-semibold text-white truncate">Upcoming Events</h1>
+            <main className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
+              <header className="pt-safe pb-3 flex items-center justify-between px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">
+                <div className="flex-1 min-w-0">
+                  <h1 className="text-xl font-extrabold text-ink tracking-tight truncate">Events</h1>
+                  <p className="text-xs text-muted mt-0.5 hidden md:block uppercase tracking-widest font-semibold">Explore & Register</p>
                   <div className="flex items-center gap-2 mt-1 md:hidden">
-                    <select 
-                      value={activeTown || ''}
-                      onChange={(e) => handleTownChange(e.target.value)}
-                      disabled={isSwitchingTown}
-                      className="bg-transparent text-xs text-slate-400 font-medium outline-none appearance-none pr-4 max-w-full"
-                    >
-                      <option value="" disabled>Select Town</option>
-                      {TOWNS.map(t => (
-                        <option key={t} value={t}>{t} {!userTowns.includes(t) ? '(Join)' : ''}</option>
-                      ))}
-                    </select>
-                    <ChevronDown className="w-3 h-3 text-slate-500 -ml-5 pointer-events-none" />
+                    <div className="relative -ml-1">
+                      {townSelect(true)}
+                      <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted pointer-events-none" />
+                    </div>
                   </div>
-                  <p className="hidden md:block text-[10px] md:text-xs text-slate-500 uppercase tracking-widest mt-0.5">Explore & Register</p>
+                  {townError && <p role="alert" className="md:hidden mt-1 text-xs text-danger font-medium">{townError}</p>}
                 </div>
                 {userRole === 'admin' && (
-                  <button 
+                  <button
                     onClick={() => setView('admin')}
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 md:px-5 md:py-2 rounded-full text-xs md:text-sm font-medium transition-all shadow-lg shadow-indigo-900/20 flex items-center gap-2 shrink-0"
+                    className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white px-4 text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
                   >
-                    <Settings className="w-3 h-3 md:w-4 md:h-4" /> <span className="hidden md:inline">Admin Panel</span>
+                    <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
                   </button>
                 )}
               </header>
 
-              <div className="p-4 md:p-8 max-w-5xl mx-auto w-full flex-1 md:pb-8">
+              <div className="p-4 md:p-8 pt-4 max-w-5xl mx-auto w-full flex-1 pb-28 md:pb-8">
+                {/* Search & filter */}
+                <div className="flex flex-col sm:flex-row gap-3 mb-4 md:mb-6">
+                  <div className="relative flex-1">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+                    <input
+                      type="search"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search events or locations"
+                      aria-label="Search events"
+                      className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-surface/85 border border-stroke/70 text-base text-ink outline-none focus:border-brand-500 focus:bg-surface placeholder:text-muted shadow-soft"
+                    />
+                  </div>
+                  <div className="flex gap-2" role="group" aria-label="Date filter">
+                    {(['all', 'week'] as const).map(f => (
+                      <button
+                        key={f}
+                        onClick={() => setDateFilter(f)}
+                        aria-pressed={dateFilter === f}
+                        className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold ${
+                          dateFilter === f
+                            ? 'bg-brand-700 text-white shadow-brand'
+                            : 'bg-sunken text-body-text hover:text-ink border border-stroke'
+                        }`}
+                      >
+                        {f === 'all' ? 'All events' : 'This week'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {isLoadingEvents ? (
-                  <div className="flex items-center justify-center h-40">
-                    <div className="animate-pulse text-slate-500 flex items-center gap-2">
-                      <div className="w-2 h-2 bg-indigo-500 rounded-full"></div>
-                      <div className="w-2 h-2 bg-indigo-500 rounded-full animation-delay-200"></div>
-                      <div className="w-2 h-2 bg-indigo-500 rounded-full animation-delay-400"></div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6">
+                    {[0, 1, 2, 3].map(i => (
+                      <div key={i} className="bg-surface border border-stroke rounded-2xl overflow-hidden">
+                        <div className="p-5 space-y-3">
+                          <div className="skeleton h-5 w-3/4" />
+                          <div className="skeleton h-4 w-1/2" />
+                          <div className="skeleton h-4 w-2/3" />
+                          <div className="skeleton h-4 w-1/2" />
+                        </div>
+                        <div className="px-5 py-3 border-t border-stroke flex justify-between">
+                          <div className="skeleton h-3.5 w-20" />
+                          <div className="skeleton h-3.5 w-14" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredEvents.length === 0 ? (
+                  <div className="text-center py-14 px-6 mt-4 animate-pop-in">
+                    <div className="w-20 h-20 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
+                      <Calendar className="w-9 h-9 text-brand-600" />
+                    </div>
+                    <h3 className="text-xl font-extrabold text-ink mt-6">
+                      {events.length === 0 ? 'No events yet' : 'No matching events'}
+                    </h3>
+                    <p className="text-base text-body-text mt-2 max-w-sm mx-auto">
+                      {events.length === 0
+                        ? 'New events are posted by club administrators as they are scheduled.'
+                        : 'Try a different search or switch the date filter back to all events.'}
+                    </p>
+                    <div className="flex items-center justify-center gap-3 mt-6">
+                      <button
+                        onClick={loadData}
+                        className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke text-sm font-semibold text-body-text hover:text-ink active:scale-[0.98] transition-all flex items-center gap-2"
+                      >
+                        <RefreshCw className="w-4 h-4" /> Refresh
+                      </button>
+                      {(searchQuery || dateFilter !== 'all') && (
+                        <button
+                          onClick={() => { setSearchQuery(''); setDateFilter('all'); }}
+                          className="min-h-[44px] px-4 rounded-xl bg-brand-100 text-brand-text text-sm font-semibold hover:bg-brand-300/40 active:scale-[0.98] transition-all"
+                        >
+                          Clear search
+                        </button>
+                      )}
+                      {userRole === 'admin' && events.length === 0 && (
+                        <button
+                          onClick={() => setView('admin')}
+                          className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-semibold transition-colors"
+                        >
+                          Create Event
+                        </button>
+                      )}
                     </div>
                   </div>
-                ) : events.length === 0 ? (
-                  <div className="text-center py-20 px-6 rounded-2xl border border-dashed border-slate-800 mt-10">
-                    <Calendar className="w-12 h-12 text-slate-700 mx-auto mb-4" />
-                    <h3 className="text-lg font-medium text-white">No Events Available</h3>
-                    <p className="text-sm text-slate-500 mt-2">Check back later or contact an administrator.</p>
-                  </div>
                 ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6">
-                    {events.map((evt) => {
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
+                    {filteredEvents.map((evt, i) => {
                       const isSelected = selectedEventUrlId === evt.id;
+                      const isFull = evt.currentRegistrations >= evt.capacity;
+                      const fillPct = evt.capacity > 0 ? Math.min(100, Math.round((evt.currentRegistrations / evt.capacity) * 100)) : 0;
+                      const d = new Date(evt.date);
                       return (
-                        <div 
-                          key={evt.id} 
+                        <button
+                          key={evt.id}
                           onClick={() => setSelectedEventUrlId(evt.id)}
-                          className={`bg-slate-900 rounded-2xl overflow-hidden border transition-all cursor-pointer ${
-                            isSelected ? 'border-indigo-500 shadow-[0_0_20px_rgba(99,102,241,0.1)] ring-1 ring-indigo-500/50' : 'border-slate-800 hover:border-slate-700 hover:bg-slate-800/50'
+                          className={`animate-rise-in ${STAGGER[Math.min(i + 1, 4)]} press text-left bg-surface/85 hover:bg-surface rounded-3xl p-4 md:p-5 shadow-soft hover:shadow-float transition-all cursor-pointer ${
+                            isSelected ? 'ring-2 ring-brand-500 bg-surface' : ''
                           }`}
                         >
-                          <div className="p-4 md:p-5">
-                            <h3 className="text-base md:text-lg font-semibold text-white mb-2">{evt.title}</h3>
-                            <div className="space-y-1.5 md:space-y-2 mt-3 md:mt-4">
-                              <div className="flex items-center gap-2 text-xs md:text-sm text-slate-400">
-                                <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-                                {new Date(evt.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
-                              </div>
-                              <div className="flex items-center gap-2 text-xs md:text-sm text-slate-400">
-                                <Clock className="w-3.5 h-3.5 text-indigo-500" />
-                                {new Date(evt.date).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
-                              </div>
-                              <div className="flex items-center gap-2 text-xs md:text-sm text-slate-400">
-                                <MapPin className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                                <span className="truncate">{evt.location}</span>
+                          <div className="flex items-start gap-4">
+                            {/* Playful date badge */}
+                            <div className="w-14 h-14 shrink-0 rounded-2xl bg-brand-100 text-brand-text flex flex-col items-center justify-center rotate-[-3deg]">
+                              <span className="text-[10px] font-extrabold tracking-widest leading-none">
+                                {d.toLocaleDateString(undefined, { month: 'short' }).toUpperCase()}
+                              </span>
+                              <span className="text-xl font-extrabold leading-none mt-0.5 tabular">{d.getDate()}</span>
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <h3 className="text-base font-bold text-ink leading-tight line-clamp-2">{evt.title}</h3>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm text-body-text">
+                                <span className="flex items-center gap-1.5 tabular">
+                                  <Clock className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                                  {d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                                </span>
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <MapPin className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                                  <span className="truncate">{evt.location}</span>
+                                </span>
                               </div>
                             </div>
                           </div>
-                          <div className="px-4 md:px-5 py-3 bg-slate-950/50 border-t border-slate-800 flex items-center justify-between">
-                            <div className="text-[10px] md:text-xs font-medium text-slate-500">
-                              {evt.currentRegistrations} / {evt.capacity} registered
+                          {/* Capacity meter */}
+                          <div className="mt-4">
+                            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
+                              <span className={isFull ? 'text-warning-text' : 'text-muted'}>
+                                {isFull ? 'Full — waitlist only' : 'Spots filling'}
+                              </span>
+                              <span className={`tabular ${isFull ? 'text-warning-text' : 'text-brand-text'}`}>
+                                {evt.currentRegistrations} / {evt.capacity}
+                              </span>
                             </div>
-                            <div className="text-[10px] md:text-xs font-semibold text-indigo-500 flex items-center gap-1">
-                              Details &rarr;
+                            <div className="h-2 rounded-full bg-sunken overflow-hidden">
+                              <div
+                                className={`h-full rounded-full origin-left ${isFull ? 'bg-warning' : 'bg-gradient-to-r from-brand-300 to-brand-500'}`}
+                                style={{ width: `${fillPct}%`, animation: 'grow-bar 500ms cubic-bezier(0.22,1,0.36,1) both' }}
+                              />
                             </div>
                           </div>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -400,106 +620,21 @@ export default function App() {
             </main>
 
             {/* Right Panel - Event Details (Desktop only, mobile handled via overlay) */}
-            <aside className="hidden lg:flex w-80 bg-slate-900/30 border-l border-slate-800 flex-col shrink-0">
+            <aside className="hidden lg:flex w-80 bg-surface border-l border-stroke flex-col shrink-0">
               {selectedEvent ? (
-                <div className="p-6 h-full flex flex-col overflow-y-auto space-y-6">
-                  <div>
-                    <h2 className="text-xl font-bold text-white mb-2">{selectedEvent.title}</h2>
-                    <div className="flex items-center gap-2 text-xs font-semibold px-2.5 py-1 bg-indigo-900/30 text-indigo-400 w-fit rounded-full">
-                      {selectedEvent.currentRegistrations} / {selectedEvent.capacity} spots filled
-                    </div>
-                  </div>
-
-                  <div className="space-y-4 pt-4 border-t border-slate-800">
-                    <div className="flex items-start gap-3 text-slate-300">
-                      <Calendar className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-sm font-medium">Date & Time</div>
-                        <div className="text-sm text-slate-500">
-                          {new Date(selectedEvent.date).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3 text-slate-300">
-                      <MapPin className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-                      <div>
-                        <div className="text-sm font-medium">Location</div>
-                        <div className="text-sm text-slate-500">{selectedEvent.location}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-800">
-                    <div className="text-sm font-medium text-slate-300 mb-2">About this event</div>
-                    <p className="text-sm text-slate-500 leading-relaxed whitespace-pre-wrap">
-                      {selectedEvent.description}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-800">
-                    <div className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-                      <MapPin className="w-4 h-4 text-slate-400" /> Event Map
-                    </div>
-                    <div className="w-full h-48 bg-slate-900 rounded-xl overflow-hidden border border-slate-800 relative z-0">
-                      <iframe
-                        width="100%"
-                        height="100%"
-                        style={{ border: 0 }}
-                        loading="lazy"
-                        allowFullScreen
-                        referrerPolicy="no-referrer-when-downgrade"
-                        src={`https://maps.google.com/maps?q=${encodeURIComponent(selectedEvent.location || selectedEvent.town)}&t=&z=13&ie=UTF8&iwloc=&output=embed`}
-                      ></iframe>
-                    </div>
-                  </div>
-
-                  {selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
-                    <div className="pt-4 border-t border-slate-800">
-                      <div className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-                        <Users className="w-4 h-4 text-slate-400" /> Attendees ({selectedEvent.attendees.length})
-                      </div>
-                      <div className="flex overflow-x-auto pb-4 -mx-1 px-1 gap-3 no-scrollbar scroll-smooth snap-x">
-                        {selectedEvent.attendees.map((name: string, index: number) => {
-                          const initials = name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase();
-                          return (
-                            <div key={index} className="flex items-center gap-2.5 px-3 py-2 bg-slate-800/40 hover:bg-slate-800/80 transition-colors text-slate-300 text-sm font-medium rounded-full border border-slate-700/50 shrink-0 snap-center shadow-sm">
-                              <div className="w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-bold">
-                                {initials || '!'}
-                              </div>
-                              {name}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-auto pt-6">
-                    {selectedEvent.attendees?.includes(gasAuth.getFullName()) ? (
-                      <button disabled className="w-full py-3 bg-indigo-900/40 text-indigo-400 border border-indigo-500/30 rounded-xl text-sm font-bold cursor-not-allowed flex items-center justify-center gap-2">
-                        <Calendar className="w-4 h-4" /> You're Going!
-                      </button>
-                    ) : selectedEvent.currentRegistrations >= selectedEvent.capacity ? (
-                      <button disabled className="w-full py-3 bg-slate-800 text-slate-500 rounded-xl text-sm font-semibold cursor-not-allowed">
-                        Event is Full
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleRegister(selectedEvent.id)}
-                        disabled={registeringEventId === selectedEvent.id}
-                        className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-indigo-900/20 transition-all flex items-center justify-center gap-2"
-                      >
-                        {registeringEventId === selectedEvent.id ? 'Registering...' : 'Register for Event'}
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <EventDetail
+                  event={selectedEvent}
+                  onRegister={handleRegister}
+                  registering={registeringEventId === selectedEvent.id}
+                  error={registerError?.eventId === selectedEvent.id ? registerError.message : null}
+                  onDismissError={() => setRegisterError(null)}
+                  myName={gasAuth.getFullName()}
+                />
               ) : (
-                <div className="p-6 h-full flex flex-col items-center justify-center text-center space-y-4 text-slate-500">
-                  <LayoutTemplate className="w-12 h-12 text-slate-800" />
+                <div className="p-6 h-full flex flex-col items-center justify-center text-center space-y-4 text-muted">
+                  <LayoutTemplate className="w-12 h-12 text-stroke" />
                   <div>
-                    <h3 className="text-sm font-medium text-slate-400">No Event Selected</h3>
+                    <h3 className="text-sm font-medium text-body-text">No event selected</h3>
                     <p className="text-xs mt-1">Select an event from the board to view details.</p>
                   </div>
                 </div>
@@ -508,158 +643,65 @@ export default function App() {
           </div>
         )}
 
-        {/* Mobile Bottom Navigation */}
-        <nav className="md:hidden flex items-center justify-around bg-slate-950/95 backdrop-blur-lg border-t border-slate-800 pb-[env(safe-area-inset-bottom)] w-full z-20 shrink-0 px-1 sm:px-2">
-          <button 
-            onClick={() => setView('dashboard')} 
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 px-1 transition-colors ${view === 'dashboard' ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <LayoutTemplate className={`w-5 h-5 ${view === 'dashboard' ? 'scale-110' : ''} transition-transform`} />
-            <span className="text-[10px] font-semibold tracking-wide">Dash</span>
-          </button>
-          <button 
-            onClick={() => setView('calendar')} 
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 px-1 transition-colors ${view === 'calendar' ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <div className="relative">
-              <Calendar className={`w-5 h-5 ${view === 'calendar' ? 'scale-110' : ''} transition-transform`} />
-              {unreadEventsCount > 0 && <span className="absolute -top-1 -right-1.5 bg-indigo-500 text-white text-[9px] font-bold px-1 min-w-[14px] h-[14px] flex items-center justify-center rounded-full border border-slate-950 shadow-sm">{unreadEventsCount}</span>}
-            </div>
-            <span className="text-[10px] font-semibold tracking-wide">Events</span>
-          </button>
-          <button 
-            onClick={() => setView('chat')} 
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 px-1 transition-colors ${view === 'chat' ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <div className="relative">
-              <MessageSquare className={`w-5 h-5 ${view === 'chat' ? 'scale-110' : ''} transition-transform`} />
-              {unreadMessagesCount > 0 && <span className="absolute -top-1 -right-1.5 bg-indigo-500 text-white text-[9px] font-bold px-1 min-w-[14px] h-[14px] flex items-center justify-center rounded-full border border-slate-950 shadow-sm">{unreadMessagesCount}</span>}
-            </div>
-            <span className="text-[10px] font-semibold tracking-wide">Chat</span>
-          </button>
-          
-          <button 
-            onClick={() => setView('dms')} 
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 px-1 transition-colors ${view === 'dms' ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <div className="relative">
-              <Users className={`w-5 h-5 ${view === 'dms' ? 'scale-110' : ''} transition-transform`} />
-              {unreadDirectMessagesCount > 0 && <span className="absolute -top-1 -right-1.5 bg-indigo-500 text-white text-[9px] font-bold px-1 min-w-[14px] h-[14px] flex items-center justify-center rounded-full border border-slate-950 shadow-sm">{unreadDirectMessagesCount}</span>}
-            </div>
-            <span className="text-[10px] font-semibold tracking-wide">DMs</span>
-          </button>
-
-          <button 
-            onClick={() => setView('profile')} 
-            className={`flex-1 flex flex-col items-center justify-center gap-1 py-3 px-1 transition-colors ${view === 'profile' ? 'text-indigo-400' : 'text-slate-500 hover:text-slate-300'}`}
-          >
-            <UserSquare className={`w-5 h-5 ${view === 'profile' ? 'scale-110' : ''} transition-transform`} />
-            <span className="text-[10px] font-semibold tracking-wide">Profile</span>
-          </button>
-        </nav>
+        {/* Mobile Bottom Navigation — floating pill dock */}
+        {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
+          <nav className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+10px)] left-3 right-3 z-40 flex items-center gap-1 bg-surface/95 backdrop-blur-md border border-stroke/50 rounded-full shadow-float px-2 h-[64px]">
+            {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => {
+              const badge =
+                v === 'calendar' ? unreadEventsCount :
+                v === 'inbox' ? unreadInboxCount : 0;
+              const active = view === v;
+              return (
+                <button
+                  key={v}
+                  onClick={() => setView(v)}
+                  aria-label={label}
+                  aria-current={active ? 'page' : undefined}
+                  className={`press flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-full ${active ? 'bg-brand-100 text-brand-text' : 'text-muted'}`}
+                >
+                  <div className="relative">
+                    <Icon className={`w-6 h-6 transition-transform ${active ? 'scale-110' : ''}`} />
+                    {badge > 0 && <span className="absolute -top-1 -right-2 bg-info text-on-info text-xs font-bold px-1 min-w-4 h-4 flex items-center justify-center rounded-full tabular">{badge}</span>}
+                  </div>
+                  <span className={`text-[10px] leading-none ${active ? 'font-bold' : 'font-semibold'}`}>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
 
         {/* Mobile Event Details Overlay */}
         {selectedEvent && view === 'calendar' && (
-          <div className="lg:hidden absolute inset-0 z-30 bg-slate-950 flex flex-col slide-in-bottom animate-in fade-in duration-200">
-            <header className="pt-safe pb-4 border-b border-slate-800 flex items-center px-4 sticky top-0 bg-slate-950/90 backdrop-blur-md shrink-0 gap-4">
-              <button 
-                onClick={() => setSelectedEventUrlId(null)} 
-                className="p-3 -ml-2 bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-white transition-colors rounded-full"
+          <div className="lg:hidden absolute inset-0 z-30 bg-canvas flex flex-col animate-rise-in">
+            <header className="pt-safe pb-4 border-b border-stroke flex items-center px-4 sticky top-0 bg-canvas/95 backdrop-blur-md shrink-0 gap-3">
+              <button
+                onClick={() => setSelectedEventUrlId(null)}
+                aria-label="Back to events"
+                title="Back"
+                className="p-3 -ml-2 bg-sunken hover:bg-stroke text-body-text hover:text-ink transition-colors rounded-full"
               >
                 <ArrowLeft className="w-6 h-6" />
               </button>
-              <h2 className="text-lg font-bold text-white truncate flex-1">{selectedEvent.title}</h2>
+              <h2 className="text-lg font-bold text-ink truncate flex-1">{selectedEvent.title}</h2>
             </header>
-            
+
             <div className="flex-1 overflow-y-auto p-4 space-y-6">
-              <div className="flex items-center gap-2 text-xs font-semibold px-2.5 py-1 bg-indigo-900/30 text-indigo-400 w-fit rounded-full">
-                {selectedEvent.currentRegistrations} / {selectedEvent.capacity} spots filled
-              </div>
-
-              <div className="space-y-4 pt-4 border-t border-slate-800">
-                <div className="flex items-start gap-3 text-slate-300">
-                  <Calendar className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-medium">Date & Time</div>
-                    <div className="text-sm text-slate-500">
-                      {new Date(selectedEvent.date).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-3 text-slate-300">
-                  <MapPin className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="text-sm font-medium">Location</div>
-                    <div className="text-sm text-slate-500">{selectedEvent.location}</div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-800">
-                <div className="text-sm font-medium text-slate-300 mb-2">About this event</div>
-                <p className="text-sm text-slate-500 leading-relaxed whitespace-pre-wrap">
-                  {selectedEvent.description}
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-slate-800">
-                <div className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-slate-400" /> Event Map
-                </div>
-                <div className="w-full h-48 bg-slate-900 rounded-xl overflow-hidden border border-slate-800 relative z-0">
-                  <iframe
-                    width="100%"
-                    height="100%"
-                    style={{ border: 0 }}
-                    loading="lazy"
-                    allowFullScreen
-                    referrerPolicy="no-referrer-when-downgrade"
-                    src={`https://maps.google.com/maps?q=${encodeURIComponent(selectedEvent.location || selectedEvent.town)}&t=&z=13&ie=UTF8&iwloc=&output=embed`}
-                  ></iframe>
-                </div>
-              </div>
-
-              {selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
-                <div className="pt-4 border-t border-slate-800 pb-2">
-                  <div className="text-sm font-medium text-slate-300 mb-3 flex items-center gap-2">
-                    <Users className="w-4 h-4 text-slate-400" /> Attendees ({selectedEvent.attendees.length})
-                  </div>
-                  <div className="flex overflow-x-auto pb-4 -mx-1 px-1 gap-3 no-scrollbar scroll-smooth snap-x">
-                    {selectedEvent.attendees.map((name: string, index: number) => {
-                      const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
-                      return (
-                        <div key={index} className="flex items-center gap-2.5 px-3 py-2 bg-slate-800/40 hover:bg-slate-800/80 transition-colors text-slate-300 text-sm font-medium rounded-full border border-slate-700/50 shrink-0 snap-center shadow-sm">
-                          <div className="w-6 h-6 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center text-[10px] font-bold">
-                            {initials || '!'}
-                          </div>
-                          {name}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+              <EventDetailBody event={selectedEvent} />
             </div>
 
-            <div className="p-4 bg-slate-950 border-t border-slate-800 shrink-0 pb-safe">
-              {selectedEvent.attendees?.includes(gasAuth.getFullName()) ? (
-                <button disabled className="w-full py-3.5 bg-indigo-900/40 text-indigo-400 border border-indigo-500/30 rounded-xl text-sm font-bold cursor-not-allowed flex items-center justify-center gap-2">
-                  <Calendar className="w-5 h-5" /> You're Going!
-                </button>
-              ) : selectedEvent.currentRegistrations >= selectedEvent.capacity ? (
-                <button disabled className="w-full py-3.5 bg-slate-800 text-slate-500 rounded-xl text-sm font-semibold cursor-not-allowed">
-                  Event is Full
-                </button>
-              ) : (
-                <button
-                  onClick={() => handleRegister(selectedEvent.id)}
-                  disabled={registeringEventId === selectedEvent.id}
-                  className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-indigo-900/20 transition-all flex items-center justify-center gap-2"
-                >
-                  {registeringEventId === selectedEvent.id ? 'Registering...' : 'Register for Event'}
-                </button>
+            <div className="p-4 bg-surface border-t border-stroke shrink-0 pb-safe">
+              {registerError?.eventId === selectedEvent.id && (
+                <div role="alert" className="flex items-center gap-2 text-sm text-danger mb-3">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span className="flex-1">{registerError.message}</span>
+                </div>
               )}
+              <RegisterButton
+                event={selectedEvent}
+                myName={gasAuth.getFullName()}
+                registering={registeringEventId === selectedEvent.id}
+                onRegister={() => handleRegister(selectedEvent.id)}
+              />
             </div>
           </div>
         )}
@@ -667,25 +709,164 @@ export default function App() {
 
       {/* Global Toast Notification */}
       {activeToast && (
-        <div className="absolute top-safe pt-4 left-0 right-0 flex justify-center z-50 pointer-events-none px-4 pb-safe animate-in slide-in-from-top-10 fade-in duration-300">
-          <div 
+        <div className="absolute top-safe pt-4 left-0 right-0 flex justify-center z-50 pointer-events-none px-4">
+          <button
             onClick={() => {
-               setView('dms');
+               setView('inbox');
+               setInboxTab('dms');
                setActiveToast(null);
-               // Note: Ideally we'd also select the user.
+               setDmThreadOpen(false);
             }}
-            className="bg-slate-900 border border-slate-700 shadow-2xl p-3 pr-4 rounded-2xl flex items-center gap-3 pointer-events-auto cursor-pointer max-w-[400px] w-full"
+            className="bg-surface border border-stroke shadow-soft p-3 pr-4 rounded-2xl flex items-center gap-3 pointer-events-auto cursor-pointer max-w-[400px] w-full text-left animate-drop-in"
           >
-            <div className="w-10 h-10 rounded-full bg-indigo-900/50 flex items-center justify-center shrink-0 shadow-inner">
-               <MessageSquare className="w-5 h-5 text-indigo-400" />
+            <div className="w-10 h-10 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
+               <MessageSquare className="w-5 h-5 text-brand-700" />
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-sm font-semibold text-white truncate">{activeToast.fromUser}</div>
-              <div className="text-xs text-neutral-400 truncate">{activeToast.text}</div>
+              <div className="text-sm font-semibold text-ink truncate">{activeToast.fromUser}</div>
+              <div className="text-xs text-body-text truncate">{activeToast.text}</div>
+            </div>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Event detail pieces (shared by desktop panel & mobile overlay) ---------- */
+
+function EventDetailBody({ event }: { event: any }) {
+  return (
+    <>
+      <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 bg-brand-100 text-brand-text w-fit rounded-full tabular">
+        {event.currentRegistrations} / {event.capacity} spots filled
+      </div>
+
+      <div className="space-y-4">
+        <div className="flex items-start gap-3">
+          <Calendar className="w-5 h-5 text-muted shrink-0 mt-0.5" />
+          <div>
+            <div className="text-sm font-semibold text-ink">Date & Time</div>
+            <div className="text-sm text-body-text">
+              {new Date(event.date).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
             </div>
           </div>
         </div>
+
+        <div className="flex items-start gap-3">
+          <MapPin className="w-5 h-5 text-muted shrink-0 mt-0.5" />
+          <div>
+            <div className="text-sm font-semibold text-ink">Location</div>
+            <div className="text-sm text-body-text">{event.location}</div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div className="text-sm font-semibold text-ink mb-2">About this event</div>
+        <p className="text-base text-body-text leading-relaxed whitespace-pre-wrap">
+          {event.description}
+        </p>
+      </div>
+
+      <div>
+        <div className="text-sm font-semibold text-ink mb-3 flex items-center gap-2">
+          <MapPin className="w-4 h-4 text-muted" /> Event map
+        </div>
+        <div className="w-full h-48 bg-sunken rounded-xl overflow-hidden border border-stroke relative z-0">
+          <iframe
+            width="100%"
+            height="100%"
+            style={{ border: 0 }}
+            loading="lazy"
+            allowFullScreen
+            referrerPolicy="no-referrer-when-downgrade"
+            title={`Map of ${event.location || event.town}`}
+            src={`https://maps.google.com/maps?q=${encodeURIComponent(event.location || event.town)}&t=&z=13&ie=UTF8&iwloc=&output=embed`}
+          ></iframe>
+        </div>
+      </div>
+
+      {event.attendees && event.attendees.length > 0 && (
+        <div>
+          <div className="text-sm font-semibold text-ink mb-3 flex items-center gap-2">
+            <Users className="w-4 h-4 text-muted" /> Attendees ({event.attendees.length})
+          </div>
+          <div className="flex overflow-x-auto pb-4 -mx-1 px-1 gap-3 no-scrollbar scroll-smooth snap-x">
+            {event.attendees.map((name: string, index: number) => {
+              const initials = name.split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase();
+              return (
+                <div key={index} className="flex items-center gap-2.5 px-3 py-2 bg-sunken text-body-text text-sm font-medium rounded-full border border-stroke shrink-0 snap-center">
+                  <div className="w-6 h-6 rounded-full bg-brand-100 text-on-brand flex items-center justify-center text-[11px] font-bold">
+                    {initials || '!'}
+                  </div>
+                  {name}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
+      <span className="hidden">{event.id}</span>
+    </>
+  );
+}
+
+function RegisterButton({ event, myName, registering, onRegister }: { event: any; myName: string; registering: boolean; onRegister: () => void }) {
+  if (event.attendees?.includes(myName)) {
+    return (
+      <button disabled className="animate-pop-in w-full min-h-[48px] py-3 bg-success/10 text-success-text rounded-full text-sm font-extrabold flex items-center justify-center gap-2 cursor-default">
+        <Calendar className="w-4 h-4" /> You're Going!
+      </button>
+    );
+  }
+  if (event.currentRegistrations >= event.capacity) {
+    return (
+      <button disabled className="w-full min-h-[48px] py-3 bg-sunken text-muted rounded-full text-sm font-semibold cursor-not-allowed">
+        Event is Full
+      </button>
+    );
+  }
+  return (
+    <button
+      onClick={onRegister}
+      disabled={registering}
+      className="press w-full min-h-[48px] py-3 bg-brand-700 hover:bg-brand-600 text-white rounded-full text-sm font-bold shadow-brand disabled:opacity-60 flex items-center justify-center gap-2"
+    >
+      {registering ? 'Registering…' : 'Register for Event'}
+    </button>
+  );
+}
+
+function EventDetail({ event, onRegister, registering, error, onDismissError, myName }: {
+  event: any;
+  onRegister: (id: string) => void;
+  registering: boolean;
+  error: string | null;
+  onDismissError: () => void;
+  myName: string;
+}) {
+  return (
+    <div className="p-6 h-full flex flex-col overflow-y-auto space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-ink mb-2">{event.title}</h2>
+        <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 bg-brand-100 text-brand-text w-fit rounded-full tabular">
+          {event.currentRegistrations} / {event.capacity} spots filled
+        </div>
+      </div>
+
+      <EventDetailBody event={event} />
+
+      <div className="mt-auto pt-6">
+        {error && (
+          <div role="alert" className="flex items-center gap-2 text-sm text-danger mb-3">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="flex-1">{error}</span>
+            <button onClick={onDismissError} className="min-h-[44px] px-2 text-xs font-semibold text-muted hover:text-ink">Dismiss</button>
+          </div>
+        )}
+        <RegisterButton event={event} myName={myName} registering={registering} onRegister={() => onRegister(event.id)} />
+      </div>
     </div>
   );
 }

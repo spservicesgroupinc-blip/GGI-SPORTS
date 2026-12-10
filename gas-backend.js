@@ -1,6 +1,20 @@
-// Google Apps Script Backend for EventSync Scheduler
-// Copy and paste this ENTIRE file into your Google Apps Script project (Code.gs).
-// Make sure to Deploy as a "Web App", Execute as "Me", Access "Anyone".
+/**
+ * GGI Youth Sports — Google Apps Script backend (Code.gs)
+ * ============================================================
+ * SETUP INSTRUCTIONS
+ * 1. Go to script.google.com → New project.
+ * 2. Paste this ENTIRE file into Code.gs and save.
+ * 3. Run the `setup` function once from the editor (authorize when prompted).
+ *    - This creates the "EventSync Database" Google Sheet and all tabs.
+ *    - The first user to register in the app automatically becomes admin.
+ * 4. Deploy → New deployment → type: Web app
+ *      Execute as: Me        Who has access: Anyone
+ * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
+ *    into the frontend .env.local as NEXT_PUBLIC_GAS_WEB_APP_URL.
+ *
+ * The app self-heals on first request too: every doPost calls setupSheets(),
+ * so missing tabs/rows are created automatically at runtime.
+ */
 
 const SHEETS = {
   USERS: "Users",
@@ -11,6 +25,108 @@ const SHEETS = {
   MESSAGES: "Messages",
   DIRECT_MESSAGES: "DirectMessages"
 };
+
+const HEADERS = {
+  [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"],
+  [SHEETS.EVENTS]: ["id", "title", "date", "location", "description", "capacity", "createdBy", "createdAt", "town"],
+  [SHEETS.REGISTRATIONS]: ["id", "eventId", "userId", "timestamp"],
+  [SHEETS.SESSIONS]: ["token", "userId", "expiresAt"],
+  [SHEETS.SETTINGS]: ["key", "value"],
+  [SHEETS.MESSAGES]: ["id", "userId", "fullName", "text", "timestamp", "town"],
+  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"]
+};
+
+const DEFAULT_SETTINGS = [
+  ["admin_passcode", "1234"] // Change this in the app: Admin → Security (strongly recommended)
+];
+
+/* ============================================================
+   Editor menu — makes first-run setup and diagnostics easy
+   ============================================================ */
+
+function onOpen() {
+  SpreadsheetApp.getUi()
+    .createMenu("GGI Sports")
+    .addItem("Run setup", "setup")
+    .addItem("Run diagnostics", "diagnose")
+    .addItem("Show database info", "showDatabaseInfo")
+    .addToUi();
+}
+
+/**
+ * Run this ONCE from the editor (or the GGI Sports menu).
+ * Creates the database spreadsheet if needed, all sheets with correct
+ * headers, and seeds default settings. Safe to run repeatedly.
+ */
+function setup() {
+  const ss = setupSheets();
+  let userCount = 0;
+  const users = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
+  for (let i = 1; i < users.length; i++) {
+    if (users[i][0]) userCount++;
+  }
+  const message =
+    "Setup complete.\n\n" +
+    "Database: " + ss.getName() + "\n" +
+    "URL: " + ss.getUrl() + "\n" +
+    "Members: " + userCount + "\n\n" +
+    "Next: Deploy → New deployment → Web app\n" +
+    "Execute as: Me · Access: Anyone\n" +
+    "Then paste the /exec URL into the app's .env.local\n" +
+    "as NEXT_PUBLIC_GAS_WEB_APP_URL.";
+  Logger.log(message);
+  try {
+    SpreadsheetApp.getUi().alert("GGI Sports Setup", message, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) { /* running outside the spreadsheet UI */ }
+  return message;
+}
+
+/** Sanity check you can run any time: verifies all sheets/headers/settings. */
+function diagnose() {
+  const problems = [];
+  const ss = setupSheets();
+  for (const name of Object.values(SHEETS)) {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) { problems.push("Missing sheet: " + name); continue; }
+    const expected = HEADERS[name];
+    const actual = sheet.getRange(1, 1, 1, expected.length).getValues()[0];
+    for (let c = 0; c < expected.length; c++) {
+      if (String(actual[c]).toLowerCase() !== String(expected[c]).toLowerCase()) {
+        problems.push(name + ": header column " + (c + 1) + " is '" + actual[c] + "', expected '" + expected[c] + "'");
+      }
+    }
+  }
+  const settings = ss.getSheetByName(SHEETS.SETTINGS).getDataRange().getValues();
+  if (!settings.some(r => r[0] === "admin_passcode")) {
+    problems.push("Settings: admin_passcode missing (will be recreated on next request)");
+  }
+  const message = problems.length === 0
+    ? "All good — every sheet and header checks out."
+    : "Problems found:\n\n" + problems.join("\n");
+  Logger.log(message);
+  try {
+    SpreadsheetApp.getUi().alert("GGI Sports Diagnostics", message, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) { /* running outside the spreadsheet UI */ }
+  return message;
+}
+
+function showDatabaseInfo() {
+  const ss = getDb();
+  const props = PropertiesService.getScriptProperties();
+  const message =
+    "Database: " + ss.getName() + "\n" +
+    "URL: " + ss.getUrl() + "\n" +
+    "DB_ID property: " + (props.getProperty("DB_ID") || "(container-bound)");
+  Logger.log(message);
+  try {
+    SpreadsheetApp.getUi().alert("GGI Sports Database", message, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (e) { /* running outside the spreadsheet UI */ }
+  return message;
+}
+
+/* ============================================================
+   Database bootstrap
+   ============================================================ */
 
 function getDb() {
   let ss;
@@ -34,63 +150,44 @@ function getDb() {
   return ss;
 }
 
+/** Idempotent: creates any missing sheet AND repairs short/missing header rows. */
 function setupSheets() {
   const ss = getDb();
   if (!ss) throw new Error("Could not initialize database");
 
-  if (!ss.getSheetByName(SHEETS.USERS)) {
-    const sheet = ss.insertSheet(SHEETS.USERS);
-    sheet.appendRow(["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"]);
-    sheet.setFrozenRows(1);
+  for (const name of Object.keys(HEADERS)) {
+    const expected = HEADERS[name];
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+      sheet.appendRow(expected);
+      sheet.setFrozenRows(1);
+      continue;
+    }
+    // Repair headers if the sheet exists but is empty or has fewer columns
+    const lastCol = sheet.getLastColumn();
+    if (lastCol < expected.length) {
+      sheet.getRange(1, lastCol + 1, 1, expected.length - lastCol).setValues([expected.slice(lastCol)]);
+      sheet.setFrozenRows(1);
+    }
   }
 
-  if (!ss.getSheetByName(SHEETS.EVENTS)) {
-    const sheet = ss.insertSheet(SHEETS.EVENTS);
-    sheet.appendRow([
-      "id",
-      "title",
-      "date",
-      "location",
-      "description",
-      "capacity",
-      "createdBy",
-      "createdAt",
-    ]);
-    sheet.setFrozenRows(1);
+  // Seed default settings (idempotent)
+  const settings = ss.getSheetByName(SHEETS.SETTINGS);
+  const existing = settings.getDataRange().getValues();
+  const keys = {};
+  for (let i = 1; i < existing.length; i++) keys[String(existing[i][0])] = true;
+  const missing = DEFAULT_SETTINGS.filter(r => !keys[r[0]]);
+  if (missing.length > 0) {
+    settings.getRange(settings.getLastRow() + 1, 1, missing.length, 2).setValues(missing);
   }
 
-  if (!ss.getSheetByName(SHEETS.REGISTRATIONS)) {
-    const sheet = ss.insertSheet(SHEETS.REGISTRATIONS);
-    sheet.appendRow(["id", "eventId", "userId", "timestamp"]);
-    sheet.setFrozenRows(1);
-  }
-
-  if (!ss.getSheetByName(SHEETS.SESSIONS)) {
-    const sheet = ss.insertSheet(SHEETS.SESSIONS);
-    sheet.appendRow(["token", "userId", "expiresAt"]);
-    sheet.setFrozenRows(1);
-  }
-
-  if (!ss.getSheetByName(SHEETS.SETTINGS)) {
-    const sheet = ss.insertSheet(SHEETS.SETTINGS);
-    sheet.appendRow(["key", "value"]);
-    sheet.appendRow(["admin_passcode", "1234"]); // Default passcode
-    sheet.setFrozenRows(1);
-  }
-
-  if (!ss.getSheetByName(SHEETS.MESSAGES)) {
-    const sheet = ss.insertSheet(SHEETS.MESSAGES);
-    sheet.appendRow(["id", "userId", "fullName", "text", "timestamp"]);
-    sheet.setFrozenRows(1);
-  }
-
-  if (!ss.getSheetByName(SHEETS.DIRECT_MESSAGES)) {
-    const sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-    sheet.appendRow(["id", "fromUserId", "toUserId", "text", "timestamp"]);
-    sheet.setFrozenRows(1);
-  }
   return ss;
 }
+
+/* ============================================================
+   Web app entry points
+   ============================================================ */
 
 // Basic GET handler for diagnostic/testing when clicking the Web App URL
 function doGet(e) {
@@ -169,6 +266,9 @@ function doPost(e) {
       case "updateProfile":
         data = updateProfile(userId, payload.fullName);
         break;
+      case "deleteAccount":
+        data = deleteAccount(userId);
+        break;
       case "heartbeat":
         data = updateHeartbeat(userId);
         break;
@@ -200,7 +300,10 @@ function sendResponse(responseObject) {
   ).setMimeType(ContentService.MimeType.JSON);
 }
 
-/* Auth Logic */
+/* ============================================================
+   Auth Logic
+   ============================================================ */
+
 function handleRegister(fullName, password, town) {
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.USERS);
@@ -289,7 +392,10 @@ function validateToken(token) {
   return null;
 }
 
-/* Admin Logic */
+/* ============================================================
+   Admin Logic
+   ============================================================ */
+
 function verifyAdminPasscode(passcode, userId) {
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.SETTINGS);
@@ -353,7 +459,10 @@ function updateUserRole(targetUserId, newRole, userId) {
   throw new Error("User not found");
 }
 
-/* Data Logic */
+/* ============================================================
+   Data Logic
+   ============================================================ */
+
 function getEvents(town) {
   const ss = getDb();
   const eventsData = ss
@@ -438,6 +547,12 @@ function deleteEvent(eventId, userId) {
   for (let i = 1; i < data.length; i++) {
     if (data[i][0] === eventId) {
       sheet.deleteRow(i + 1);
+      // Clean up stale registrations for the deleted event
+      const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
+      const regData = regSheet.getDataRange().getValues();
+      for (let r = regData.length - 1; r >= 1; r--) {
+        if (regData[r][1] === eventId) regSheet.deleteRow(r + 1);
+      }
       return { success: true };
     }
   }
@@ -445,18 +560,48 @@ function deleteEvent(eventId, userId) {
 }
 
 function registerForEvent(eventId, userId) {
-  const ss = getDb();
-  const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
-  const data = regSheet.getDataRange().getValues();
+  // Locked so concurrent taps can't oversubscribe past capacity.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
 
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][1] === eventId && data[i][2] === userId) {
-      throw new Error("Already registered for this event");
+  try {
+    const ss = getDb();
+    const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
+    const data = regSheet.getDataRange().getValues();
+
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][1] === eventId && data[i][2] === userId) {
+        throw new Error("Already registered for this event");
+      }
     }
+
+    // Enforce capacity server-side (the UI gate alone is not trustworthy)
+    const eventsData = ss.getSheetByName(SHEETS.EVENTS).getDataRange().getValues();
+    let capacity = 0;
+    let found = false;
+    for (let i = 1; i < eventsData.length; i++) {
+      if (eventsData[i][0] === eventId) {
+        capacity = parseInt(eventsData[i][5], 10) || 0;
+        found = true;
+        break;
+      }
+    }
+    if (!found) throw new Error("Event not found");
+
+    let count = 0;
+    for (let i = 1; i < data.length; i++) {
+      if (data[i][1] === eventId) count++;
+    }
+    if (capacity > 0 && count >= capacity) {
+      throw new Error("Event is full");
+    }
+
+    const newId = generateId();
+    regSheet.appendRow([newId, eventId, userId, new Date().toISOString()]);
+    return { id: newId };
+  } finally {
+    lock.releaseLock();
   }
-  const newId = generateId();
-  regSheet.appendRow([newId, eventId, userId, new Date().toISOString()]);
-  return { id: newId };
 }
 
 function getMembers(town) {
@@ -466,8 +611,8 @@ function getMembers(town) {
   for (let i = 1; i < data.length; i++) {
     let townsObj = [];
     try { townsObj = JSON.parse(data[i][5] || '[]'); } catch (e) {}
-    if (town && !townsObj.includes(town) && townsObj.length > 0) continue; 
-    if (town && !townsObj.includes(town) && data[i][5]) continue; 
+    if (town && !townsObj.includes(town) && townsObj.length > 0) continue;
+    if (town && !townsObj.includes(town) && data[i][5]) continue;
     members.push({ id: data[i][0], fullName: data[i][1], role: data[i][3], towns: townsObj, lastSeen: data[i][6] });
   }
   return members;
@@ -485,6 +630,68 @@ function updateProfile(userId, fullName) {
     }
   }
   throw new Error("User not found");
+}
+
+/**
+ * Permanently deletes a member: user record, sessions, registrations,
+ * and every message they sent or received.
+ */
+function deleteAccount(userId) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const ss = getDb();
+
+    // Users sheet: find and delete the member row.
+    const usersSheet = ss.getSheetByName(SHEETS.USERS);
+    const usersData = usersSheet.getDataRange().getValues();
+    let found = false;
+    for (let i = usersData.length - 1; i >= 1; i--) {
+      if (usersData[i][0] === userId) {
+        usersSheet.deleteRow(i + 1);
+        found = true;
+      }
+    }
+    if (!found) throw new Error("User not found");
+
+    // Sessions: invalidate every token for this user.
+    const sessionsSheet = ss.getSheetByName(SHEETS.SESSIONS);
+    const sessionsData = sessionsSheet.getDataRange().getValues();
+    for (let i = sessionsData.length - 1; i >= 1; i--) {
+      if (sessionsData[i][1] === userId) sessionsSheet.deleteRow(i + 1);
+    }
+
+    // Registrations: remove their sign-ups so capacity counts stay truthful.
+    const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
+    const regData = regSheet.getDataRange().getValues();
+    for (let i = regData.length - 1; i >= 1; i--) {
+      if (regData[i][2] === userId) regSheet.deleteRow(i + 1);
+    }
+
+    // Group messages.
+    const messagesSheet = ss.getSheetByName(SHEETS.MESSAGES);
+    if (messagesSheet) {
+      const msgData = messagesSheet.getDataRange().getValues();
+      for (let i = msgData.length - 1; i >= 1; i--) {
+        if (msgData[i][1] === userId) messagesSheet.deleteRow(i + 1);
+      }
+    }
+
+    // Direct messages, both directions.
+    const dmSheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
+    if (dmSheet) {
+      const dmData = dmSheet.getDataRange().getValues();
+      for (let i = dmData.length - 1; i >= 1; i--) {
+        if (dmData[i][1] === userId || dmData[i][2] === userId) dmSheet.deleteRow(i + 1);
+      }
+    }
+
+    SpreadsheetApp.flush();
+    return { success: true };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function updateHeartbeat(userId) {
@@ -509,7 +716,10 @@ function getUserRole(userId) {
   return "user";
 }
 
-/* Chat Logic */
+/* ============================================================
+   Chat Logic
+   ============================================================ */
+
 function getMessages(town) {
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.MESSAGES);
@@ -553,7 +763,7 @@ function sendMessage(text, userId, fullName, town) {
     let sheet = ss.getSheetByName(SHEETS.MESSAGES);
     if (!sheet) {
       sheet = ss.insertSheet(SHEETS.MESSAGES);
-      sheet.appendRow(["id", "userId", "fullName", "text", "timestamp", "town"]);
+      sheet.appendRow(HEADERS[SHEETS.MESSAGES]);
       sheet.setFrozenRows(1);
     }
 
@@ -571,7 +781,7 @@ function getDirectMessages(userId1, userId2) {
   let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
   if (!sheet) {
     sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-    sheet.appendRow(["id", "fromUserId", "toUserId", "text", "timestamp"]);
+    sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
     sheet.setFrozenRows(1);
   }
 
@@ -599,7 +809,7 @@ function getAllDirectMessages(userId) {
   let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
   if (!sheet) {
     sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-    sheet.appendRow(["id", "fromUserId", "toUserId", "text", "timestamp"]);
+    sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
     sheet.setFrozenRows(1);
   }
 
@@ -641,7 +851,7 @@ function sendDirectMessage(userId, targetUserId, text) {
     let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
     if (!sheet) {
       sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-      sheet.appendRow(["id", "fromUserId", "toUserId", "text", "timestamp"]);
+      sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
       sheet.setFrozenRows(1);
     }
 

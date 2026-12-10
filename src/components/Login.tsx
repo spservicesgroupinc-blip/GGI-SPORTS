@@ -1,18 +1,31 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { gasAuth } from '../services/gasService';
-import { Bike } from 'lucide-react';
+import { Trophy, Loader2, AlertCircle, Check } from 'lucide-react';
+import SetupFlow from './SetupFlow';
 
 interface LoginProps {
-  onLogin: (role?: string) => void;
+  onLogin: (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => void;
 }
 
 export default function Login({ onLogin }: LoginProps) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedTown, setSelectedTown] = useState('');
+  const [selectedTown, setSelectedTown] = useState(
+    () => localStorage.getItem('ggi_last_town') || ''
+  );
   const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [accountDeleted, setAccountDeleted] = useState(
+    () => localStorage.getItem('ggi_account_deleted') === '1'
+  );
+
+  useEffect(() => {
+    if (accountDeleted) {
+      localStorage.removeItem('ggi_account_deleted');
+    }
+  }, []);
 
   const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
 
@@ -20,6 +33,7 @@ export default function Login({ onLogin }: LoginProps) {
     e.preventDefault();
     if (isRegistering && !selectedTown) {
       setError('Please select a town to register.');
+      triggerShake();
       return;
     }
     setError(null);
@@ -29,6 +43,7 @@ export default function Login({ onLogin }: LoginProps) {
       let role = 'user';
       if (isRegistering) {
         const res = await gasAuth.register(fullName, password, selectedTown);
+        localStorage.setItem('ggi_last_town', selectedTown);
         role = res.role;
       } else {
         const res = await gasAuth.login(fullName, password);
@@ -37,30 +52,47 @@ export default function Login({ onLogin }: LoginProps) {
       onLogin(role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
+      triggerShake();
     } finally {
       setIsLoading(false);
     }
   };
 
+  const triggerShake = () => {
+    setShake(false);
+    requestAnimationFrame(() => setShake(true));
+  };
+
+  const inputClasses = (hasError: boolean) =>
+    `w-full min-h-[48px] px-5 py-2.5 text-base rounded-full outline-none transition-colors bg-surface text-ink border shadow-soft ${
+      hasError
+        ? 'border-danger focus:border-danger'
+        : 'border-stroke focus:border-brand-500'
+    }`;
+
   return (
-    <div className="min-h-screen bg-neutral-950 flex items-center justify-center p-4 selection:bg-cyan-900 selection:text-white">
+    <div className="min-h-[100dvh] flex items-center justify-center p-4">
       <div className="w-full max-w-md">
-        <div className="flex flex-col items-center mb-8 text-center">
-          <div className="w-12 h-12 bg-cyan-600 rounded-xl flex items-center justify-center mb-4 shadow-lg shadow-cyan-900/20">
-            <Bike className="w-6 h-6 text-white" />
+        <div className="flex flex-col items-center mb-8 text-center animate-rise-in">
+          <div className="w-16 h-16 bg-gradient-to-br from-brand-500 to-brand-700 rounded-3xl rotate-[-5deg] flex items-center justify-center mb-5 shadow-brand">
+            <Trophy className="w-8 h-8 text-white animate-float" />
           </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">GGI Youth Sports</h1>
-          <p className="text-neutral-500 mt-2 text-sm uppercase tracking-widest font-semibold">Sports Event Management</p>
-          <p className="text-cyan-600 mt-1 text-xs uppercase tracking-widest font-semibold">Building Leadership Today</p>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-ink tracking-tight">GGI Youth Sports</h1>
+          <p className="text-body-text mt-2 text-base">
+            See upcoming club events and register in one tap
+          </p>
+          <p className="text-brand-text mt-1 text-xs uppercase tracking-widest font-bold">
+            Building Leadership Today
+          </p>
         </div>
 
-        <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-8 backdrop-blur-xl shadow-2xl">
-          <div className="flex p-1 bg-neutral-950 rounded-xl mb-6 border border-neutral-800/50 relative">
+        <div className="bg-surface/90 backdrop-blur-sm rounded-3xl p-8 shadow-float animate-pop-in animate-delay-150">
+          <div className="grid grid-cols-2 p-1.5 bg-sunken rounded-full mb-6 gap-1">
             <button
               type="button"
               onClick={() => { setIsRegistering(false); setError(null); }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg transition-all duration-200 z-10 ${
-                !isRegistering ? 'bg-neutral-800 text-white shadow-sm ring-1 ring-neutral-700/50' : 'text-neutral-500 hover:text-neutral-300 hover:bg-neutral-900/50'
+              className={`press min-h-[44px] rounded-full text-base font-semibold transition-colors ${
+                !isRegistering ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
               }`}
             >
               Sign In
@@ -68,69 +100,84 @@ export default function Login({ onLogin }: LoginProps) {
             <button
               type="button"
               onClick={() => { setIsRegistering(true); setError(null); }}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-semibold rounded-lg transition-all duration-200 z-10 ${
-                isRegistering ? 'bg-cyan-950 border border-cyan-900 text-cyan-400 shadow-sm shadow-cyan-900/20 ring-1 ring-cyan-800/50' : 'text-neutral-500 hover:text-neutral-300 hover:bg-neutral-900/50'
+              className={`press min-h-[44px] rounded-full text-base font-semibold transition-colors ${
+                isRegistering ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
               }`}
             >
               Create Account
             </button>
           </div>
 
-          {error && (
-            <div className="bg-red-950/50 border border-red-900/50 text-red-400 p-3 rounded-lg text-sm mb-6 flex items-start gap-2">
-              <svg className="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-              <span>{error}</span>
+          {accountDeleted && (
+          <div role="status" className="bg-success/10 text-success-text p-3 rounded-2xl text-sm mb-6 flex items-start gap-2">
+            <Check className="w-4 h-4 mt-0.5 shrink-0" />
+            Your account has been deleted. You can create a new one anytime.
+          </div>
+        )}
+
+        {error && (
+            <div
+              role="alert"
+              className="bg-danger/10 text-danger-text p-3 rounded-2xl text-sm mb-6 flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              {error}
             </div>
           )}
 
+          {isRegistering ? (
+            <SetupFlow
+              onDone={(role, opts) => onLogin(role, opts)}
+              onExitToSignIn={() => { setIsRegistering(false); setError(null); }}
+            />
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
-                Full Name (Username)
+            <div className={shake ? 'animate-shake' : ''}>
+              <label htmlFor="fullName" className="block text-sm font-medium text-ink mb-1.5">
+                Full Name
               </label>
               <input
+                id="fullName"
                 type="text"
+                autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                className={inputClasses(!!error)}
+                placeholder="Your name"
                 required
-                className="w-full bg-neutral-950 border border-neutral-800 focus:border-cyan-600 focus:ring-1 focus:ring-cyan-600 rounded-lg px-4 py-2.5 text-white text-sm outline-none transition-all"
-                placeholder="John Doe"
               />
             </div>
-            
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
+
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium text-ink mb-1.5">
                 Password
               </label>
               <input
+                id="password"
                 type="password"
+                autoComplete={isRegistering ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                className={inputClasses(!!error)}
+                placeholder={isRegistering ? 'Create a password' : 'Your password'}
                 required
-                className="w-full bg-neutral-950 border border-neutral-800 focus:border-cyan-600 focus:ring-1 focus:ring-cyan-600 rounded-lg px-4 py-2.5 text-white text-sm outline-none transition-all"
-                placeholder="••••••••"
               />
             </div>
 
             {isRegistering && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block">
+              <div>
+                <label htmlFor="town" className="block text-sm font-medium text-ink mb-1.5">
                   Select Town
                 </label>
                 <select
+                  id="town"
                   value={selectedTown}
                   onChange={(e) => setSelectedTown(e.target.value)}
-                  className="w-full bg-neutral-950 border border-neutral-800 focus:border-cyan-600 focus:ring-1 focus:ring-cyan-600 rounded-lg px-4 py-2.5 text-white text-sm outline-none transition-all appearance-none"
+                  className={`${inputClasses(!!error && !selectedTown)} appearance-none`}
                   required
                 >
-                  <option value="" disabled>Select your town</option>
-                  {TOWNS.map(town => (
-                    <option key={town} value={town}>{town}</option>
-                  ))}
+                  <option value="" disabled>Choose your town</option>
+                  {TOWNS.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
             )}
@@ -138,28 +185,26 @@ export default function Login({ onLogin }: LoginProps) {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-sm font-semibold transition-all shadow-lg shadow-cyan-900/20 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+              className="press w-full min-h-[48px] py-3 bg-brand-700 hover:bg-brand-600 disabled:opacity-40 text-white rounded-full text-base font-bold shadow-brand focus-visible:outline-2 focus-visible:outline-brand-300 flex items-center justify-center gap-2"
             >
-              {isLoading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                  </svg>
-                  Processing...
-                </span>
-              ) : (
-                isRegistering ? 'Create Account' : 'Sign In'
-              )}
+              {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {isLoading ? 'Signing in…' : 'Sign In'}
             </button>
           </form>
-
-
+          )}
         </div>
-        
-        <div className="mt-12 text-center text-xs text-neutral-600 font-medium">
-          <p>Grant, Grace, and Isaiah Russell are the owners of this club</p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted">
+          <a href="/privacy.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>
+          <span aria-hidden="true">·</span>
+          <a href="/terms.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Terms</a>
+          <span aria-hidden="true">·</span>
+          <a href="/support.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Support</a>
         </div>
+
+        <p className="text-center text-sm text-muted mt-4">
+          Grant, Grace, and Isaiah Russell are the owners of this club
+        </p>
       </div>
     </div>
   );

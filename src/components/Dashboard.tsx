@@ -1,100 +1,165 @@
-import { Calendar as CalendarIcon, MapPin, Users, Ticket } from 'lucide-react';
+import { Calendar as CalendarIcon, MapPin, Users, Ticket, Sparkles, ChevronRight } from 'lucide-react';
 import { gasAuth } from '../services/gasService';
 
 interface DashboardProps {
   events: any[];
+  isLoading: boolean;
   onViewEvents: () => void;
 }
 
-export default function Dashboard({ events, onViewEvents }: DashboardProps) {
+function dayParts(dateStr: string) {
+  const d = new Date(dateStr);
+  return {
+    day: d.toLocaleDateString(undefined, { day: 'numeric' }),
+    month: d.toLocaleDateString(undefined, { month: 'short' }).toUpperCase(),
+  };
+}
+
+const STAGGER = ['', '', 'animate-delay-100', 'animate-delay-200', 'animate-delay-300'];
+
+export default function Dashboard({ events, isLoading, onViewEvents }: DashboardProps) {
   const fullName = gasAuth.getFullName();
   const towns = gasAuth.getTowns();
   const activeTown = gasAuth.getActiveTown();
-  
+  const firstName = fullName.split(' ')[0];
+
   const myEvents = events.filter(e => e.attendees?.includes(fullName));
-  const activeTownEvents = events.filter(e => e.town === activeTown);
-  
+
   const upcomingEvents = myEvents
     .filter(e => new Date(e.date) >= new Date(new Date().setHours(0,0,0,0)))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .slice(0, 3);
-  
+
+  const stats = [
+    { icon: Ticket, value: myEvents.length, label: 'Registered' },
+    { icon: CalendarIcon, value: events.length, label: 'Live events' },
+    { icon: MapPin, value: towns.length, label: 'Towns' },
+  ];
+
   return (
-    <div className="flex-1 overflow-y-auto p-3 md:p-8 bg-slate-950 pb-24 md:pb-8">
-      <div className="max-w-4xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tighter">Welcome back, {fullName.split(' ')[0]}!</h1>
-          <p className="text-slate-400 mt-1 md:mt-2 text-base md:text-lg">Here is your {activeTown} club overview.</p>
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <header className="pt-safe pb-3 px-4 md:px-8 sticky top-0 z-10 shrink-0 bg-canvas/80 backdrop-blur-md">
+        <div className="flex items-center gap-2 text-brand-text">
+          <Sparkles className="w-4 h-4" />
+          <span className="text-xs font-bold uppercase tracking-[0.18em]">{activeTown} Club</span>
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
-          <div className="bg-slate-900/50 border border-slate-800 rounded-3xl p-5 md:p-6 flex flex-col items-center justify-center text-center shadow-lg backdrop-blur-sm">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-indigo-900/30 text-indigo-500 rounded-2xl flex items-center justify-center mb-3 md:mb-4">
-              <Ticket className="w-6 h-6 md:w-7 md:h-7" />
-            </div>
-            <div className="text-3xl md:text-4xl font-black text-white">{myEvents.length}</div>
-            <div className="text-[10px] md:text-xs text-slate-400 font-semibold uppercase tracking-widest mt-0.5 md:mt-1">Registrations</div>
-          </div>
-          
-          <div className="bg-slate-900/50 border border-slate-800 rounded-3xl p-5 md:p-6 flex flex-col items-center justify-center text-center shadow-lg backdrop-blur-sm">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-indigo-900/30 text-indigo-500 rounded-2xl flex items-center justify-center mb-3 md:mb-4">
-              <MapPin className="w-6 h-6 md:w-7 md:h-7" />
-            </div>
-            <div className="text-3xl md:text-4xl font-black text-white">{towns.length}</div>
-            <div className="text-[10px] md:text-xs text-slate-400 font-semibold uppercase tracking-widest mt-0.5 md:mt-1">Towns Joined</div>
-          </div>
+      <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-10">
+        <div className="max-w-4xl mx-auto space-y-8">
 
-          <div className="bg-slate-900/50 border border-slate-800 rounded-3xl p-5 md:p-6 flex flex-col items-center justify-center text-center shadow-lg backdrop-blur-sm">
-            <div className="w-12 h-12 md:w-14 md:h-14 bg-indigo-900/30 text-indigo-500 rounded-2xl flex items-center justify-center mb-3 md:mb-4">
-              <CalendarIcon className="w-6 h-6 md:w-7 md:h-7" />
-            </div>
-            <div className="text-3xl md:text-4xl font-black text-white">{events.length}</div>
-            <div className="text-[10px] md:text-xs text-slate-400 font-semibold uppercase tracking-widest mt-0.5 md:mt-1">Active Events</div>
-          </div>
-        </div>
+          {/* Hero — one warm wash instead of a grid of boxes */}
+          <section
+            className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-100 via-brand-50 to-surface px-6 py-8 md:px-10 md:py-12 animate-pop-in"
+          >
+            {/* floating deco icons — playful, decorative only */}
+            <CalendarIcon className="absolute -right-4 -top-5 w-28 h-28 text-brand-300/25 rotate-12 pointer-events-none hidden sm:block animate-float" />
+            <MapPin className="absolute right-16 bottom-3 w-12 h-12 text-brand-300/30 -rotate-12 pointer-events-none hidden sm:block animate-float animate-delay-400" />
 
-        <div>
-          <div className="flex items-center justify-between mb-4 md:mb-6">
-            <h2 className="text-lg md:text-xl font-bold text-white">Your Upcoming Events</h2>
-            <button onClick={onViewEvents} className="text-xs md:text-sm text-indigo-400 hover:text-indigo-300 font-semibold px-3 py-1.5 md:px-4 md:py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 transition-all">View All</button>
-          </div>
-          
-          {upcomingEvents.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-              {upcomingEvents.map(event => (
-                <div key={event.id} className="bg-slate-900 border border-slate-800 rounded-3xl p-5 md:p-6 flex flex-col shadow-lg hover:border-indigo-500/50 transition-all group">
-                  <h3 className="font-bold text-white text-base md:text-lg leading-tight mb-2 md:mb-3 line-clamp-1 group-hover:text-indigo-400 transition-colors">{event.title}</h3>
-                  <div className="flex items-center text-xs md:text-sm text-slate-400 mb-1.5 md:mb-2">
-                    <CalendarIcon className="w-3.5 h-3.5 md:w-4 md:h-4 mr-2 text-indigo-500 shrink-0" />
-                    {new Date(event.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
-                  </div>
-                  <div className="flex items-center text-xs md:text-sm text-slate-400 mb-4 md:mb-6 line-clamp-1">
-                    <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4 mr-2 text-indigo-500 shrink-0" />
-                    <span className="truncate">{event.location}</span>
-                  </div>
-                  <div className="mt-auto pt-3 md:pt-4 border-t border-slate-800 flex items-center justify-between">
-                    <span className="text-[10px] md:text-xs text-sky-400 font-bold bg-sky-500/10 px-2 py-0.5 md:px-3 md:py-1 rounded-full border border-sky-500/20">Going</span>
-                    <div className="flex items-center text-xs md:text-sm text-slate-500 font-medium">
-                      <Users className="w-3.5 h-3.5 md:w-4 md:h-4 mr-1 md:mr-1.5" /> {event.attendees?.length || 0}
+            <h1 className="text-3xl md:text-5xl font-extrabold text-ink tracking-tight leading-[1.08]">
+              Hey {firstName},<br />
+              <span className="text-brand-text">let's play.</span>
+            </h1>
+            <p className="text-body-text mt-3 text-base md:text-lg max-w-md">
+              Everything happening in your club — games, practices, and the crew showing up.
+            </p>
+
+            {/* Stats as inline pills, not boxes */}
+            <div className="flex flex-wrap gap-2.5 mt-7">
+              {isLoading
+                ? [0, 1, 2].map(i => <div key={i} className="skeleton h-11 w-32 rounded-full" />)
+                : stats.map(({ icon: Icon, value, label }, i) => (
+                    <div
+                      key={label}
+                      className={`flex items-center gap-2.5 h-11 pl-3 pr-4 rounded-full bg-surface/80 backdrop-blur-sm shadow-soft animate-pop-in ${STAGGER[i + 1]}`}
+                    >
+                      <span className="w-7 h-7 rounded-full bg-brand-100 text-brand-text flex items-center justify-center">
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      <span className="text-lg font-extrabold text-ink tabular leading-none">{value}</span>
+                      <span className="text-xs font-semibold text-muted">{label}</span>
                     </div>
-                  </div>
-                </div>
-              ))}
+                  ))}
             </div>
-          ) : (
-            <div className="bg-slate-900/50 border border-slate-800 rounded-3xl p-10 text-center flex flex-col items-center shadow-lg backdrop-blur-sm">
-              <div className="w-20 h-20 bg-slate-800 rounded-3xl flex items-center justify-center mb-6">
-                <CalendarIcon className="w-10 h-10 text-slate-500" />
-              </div>
-              <h3 className="text-2xl font-bold text-white mb-2">No upcoming events</h3>
-              <p className="text-slate-400 text-base mb-8 max-w-sm">You haven't registered for any events yet. Check out the event board to find what's happening!</p>
-              <button                onClick={onViewEvents}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm md:text-base font-bold px-6 md:px-8 py-3 md:py-4 rounded-2xl transition-all active:scale-95 shadow-lg shadow-indigo-900/20"
+          </section>
+
+          {/* Upcoming */}
+          <section className="animate-rise-in animate-delay-200">
+            <div className="flex items-center justify-between mb-4 px-1">
+              <h2 className="text-xl md:text-2xl font-extrabold text-ink tracking-tight">Your next games</h2>
+              <button
+                onClick={onViewEvents}
+                className="press min-h-[44px] px-4 rounded-full bg-brand-700 text-white text-sm font-bold shadow-brand hover:bg-brand-600 flex items-center gap-1.5"
               >
-                Find Events
+                All events <ChevronRight className="w-4 h-4" />
               </button>
             </div>
-          )}
+
+            {isLoading ? (
+              <div className="space-y-3">
+                {[0, 1].map(i => (
+                  <div key={i} className="flex items-center gap-4 py-3 px-1">
+                    <div className="skeleton w-16 h-16 rounded-2xl" />
+                    <div className="flex-1 space-y-2">
+                      <div className="skeleton h-5 w-2/3" />
+                      <div className="skeleton h-4 w-1/3" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : upcomingEvents.length > 0 ? (
+              <ul className="space-y-2.5">
+                {upcomingEvents.map((event, i) => {
+                  const dp = dayParts(event.date);
+                  return (
+                    <li key={event.id} className={`animate-rise-in ${STAGGER[i + 1]}`}>
+                      <button
+                        onClick={onViewEvents}
+                        className="press w-full flex items-center gap-4 text-left rounded-3xl bg-surface/85 hover:bg-surface shadow-soft hover:shadow-float px-4 py-4 md:px-6 md:py-5"
+                      >
+                        {/* Date badge — the fun part */}
+                        <div className="w-14 h-14 md:w-16 md:h-16 shrink-0 rounded-2xl bg-brand-100 text-brand-text flex flex-col items-center justify-center rotate-[-3deg] group-hover:rotate-0">
+                          <span className="text-[10px] font-extrabold tracking-widest leading-none">{dp.month}</span>
+                          <span className="text-xl md:text-2xl font-extrabold leading-none mt-0.5 tabular">{dp.day}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-bold text-ink text-base md:text-lg leading-tight truncate">{event.title}</h3>
+                          <div className="flex items-center gap-x-3 mt-1.5 text-sm text-body-text">
+                            <span className="flex items-center gap-1.5 tabular">
+                              <CalendarIcon className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                              {new Date(event.date).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                            </span>
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <MapPin className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                              <span className="truncate">{event.location}</span>
+                            </span>
+                          </div>
+                        </div>
+                        <span className="hidden sm:flex items-center gap-1 text-xs font-bold text-success-text bg-success/10 px-3 py-1.5 rounded-full shrink-0">
+                          <Users className="w-3.5 h-3.5" /> Going
+                        </span>
+                        <ChevronRight className="w-5 h-5 text-muted shrink-0" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="text-center py-12 px-6 animate-pop-in">
+                <div className="w-20 h-20 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
+                  <Sparkles className="w-9 h-9 text-brand-600" />
+                </div>
+                <h3 className="text-xl font-bold text-ink mt-6">Nothing on your schedule yet</h3>
+                <p className="text-body-text text-base mt-2 max-w-sm mx-auto">Pick a game from the event board and it'll show up right here.</p>
+                <button
+                  onClick={onViewEvents}
+                  className="press mt-7 min-h-[48px] bg-brand-700 hover:bg-brand-600 text-white text-base font-bold px-8 rounded-full shadow-brand"
+                >
+                  Browse events
+                </button>
+              </div>
+            )}
+          </section>
         </div>
       </div>
     </div>

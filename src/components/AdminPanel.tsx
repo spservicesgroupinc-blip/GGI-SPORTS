@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
-import { Settings, Users, Key, Trash2, Calendar as CalendarIcon, Plus, ArrowLeft } from 'lucide-react';
+import { Settings, Users, Key, Trash2, Calendar as CalendarIcon, Plus, ArrowLeft, Loader2, RefreshCw, AlertCircle, Check } from 'lucide-react';
 
 interface AdminPanelProps {
   onBack: () => void;
   userRole: string;
   onRoleUpdate: (newRole: string) => void;
 }
+
+type AdminTab = 'events' | 'members' | 'security';
 
 export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPanelProps) {
   const [isUnlocked, setIsUnlocked] = useState(false);
@@ -17,17 +19,29 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
   const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
   const activeTown = gasAuth.getActiveTown();
 
+  const [tab, setTab] = useState<AdminTab>('events');
   const [members, setMembers] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isListLoading, setIsListLoading] = useState(true);
   const [newPasscode, setNewPasscode] = useState('');
   const [passcodeSuccess, setPasscodeSuccess] = useState('');
-  
+
   const [newEventTitle, setNewEventTitle] = useState('');
   const [newEventDate, setNewEventDate] = useState('');
   const [newEventLocation, setNewEventLocation] = useState('');
   const [newEventDescription, setNewEventDescription] = useState('');
   const [newEventCapacity, setNewEventCapacity] = useState('20');
   const [newEventTown, setNewEventTown] = useState(activeTown || '');
+  const [publishing, setPublishing] = useState(false);
+  const [publishError, setPublishError] = useState<string | null>(null);
+
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
+  const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isUnlocked) {
@@ -36,6 +50,8 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
   }, [isUnlocked]);
 
   const loadAdminData = async () => {
+    setLoadError(null);
+    setIsListLoading(true);
     try {
       const [membersData, eventsData] = await Promise.all([
         fetchFromGas('getMembers'),
@@ -45,6 +61,9 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
       setEvents(eventsData);
     } catch (err) {
       console.error('Failed to load admin data', err);
+      setLoadError("Couldn't load members and events.");
+    } finally {
+      setIsListLoading(false);
     }
   };
 
@@ -80,18 +99,30 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
   };
 
   const handleToggleRole = async (targetUserId: string, currentRole: string) => {
+    // Two-step confirm for privilege change (COH-06)
+    if (pendingRoleId !== targetUserId) {
+      setPendingRoleId(targetUserId);
+      setRoleError(null);
+      return;
+    }
+    setPendingRoleId(null);
     const newRole = currentRole === 'admin' ? 'user' : 'admin';
+    setRoleBusyId(targetUserId);
+    setRoleError(null);
     try {
       await fetchFromGas('updateUserRole', { targetUserId, newRole });
       setMembers(members.map(m => m.id === targetUserId ? { ...m, role: newRole } : m));
     } catch (err) {
-      alert('Failed to update role');
+      setRoleError(`Couldn't update role${err instanceof Error && err.message ? `: ${err.message}` : ''}`);
+    } finally {
+      setRoleBusyId(null);
     }
   };
 
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setPublishing(true);
+    setPublishError(null);
     try {
       await fetchFromGas('addEvent', {
         town: newEventTown,
@@ -110,61 +141,87 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
       setNewEventCapacity('20');
       loadAdminData();
     } catch (err) {
-      alert('Failed to add event');
+      setPublishError("Couldn't publish — your draft is saved. Try again.");
     } finally {
-      setIsLoading(false);
+      setPublishing(false);
     }
   };
 
   const handleDeleteEvent = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this event?')) return;
+    // Two-step inline confirm (STA-08) — no native confirm()
+    if (pendingDeleteId !== id) {
+      setPendingDeleteId(id);
+      setDeleteError(null);
+      return;
+    }
+    setPendingDeleteId(null);
+    setDeletingId(id);
+    setDeleteError(null);
     try {
       await fetchFromGas('deleteEvent', { id });
       loadAdminData();
     } catch (err) {
-      alert('Failed to delete event');
+      setDeleteError("Couldn't delete that event. It may already be removed — refresh and check.");
+    } finally {
+      setDeletingId(null);
     }
   };
 
+  const inputClasses = (hasError: boolean) =>
+    `w-full min-h-[44px] bg-sunken border rounded-xl px-3 py-2.5 text-ink text-base outline-none transition-colors ${
+      hasError ? 'border-danger animate-shake' : 'border-stroke focus:border-brand-500'
+    }`;
+  const labelClasses = 'text-sm font-medium text-ink';
+
   if (!isUnlocked) {
     return (
-      <div className="flex-1 flex flex-col h-full bg-neutral-950 p-6 items-center justify-center">
-        <div className="w-full max-w-md bg-neutral-900/80 border border-neutral-800 rounded-2xl p-8 backdrop-blur-xl shadow-2xl">
+      <div className="flex-1 flex flex-col h-full bg-canvas p-6 items-center justify-center">
+        <div className="w-full max-w-md bg-surface border border-stroke rounded-2xl p-8 shadow-soft">
           <div className="flex flex-col items-center mb-6">
-            <div className="w-12 h-12 bg-neutral-800 rounded-xl flex items-center justify-center mb-4 text-cyan-500">
+            <div className="w-12 h-12 bg-brand-100 rounded-xl flex items-center justify-center mb-4 text-brand-700">
               <Key className="w-6 h-6" />
             </div>
-            <h2 className="text-xl text-white font-medium">Admin Access Required</h2>
-            <p className="text-neutral-500 mt-2 text-sm text-center">
-              Please enter the admin passcode to access this section. Default is 1234.
+            <h2 className="text-xl text-ink font-semibold">Admin Access Required</h2>
+            <p className="text-body-text mt-2 text-sm text-center">
+              Enter the admin passcode to access this section.
             </p>
           </div>
 
-          {error && <div className="text-red-400 text-sm mb-4 text-center">{error}</div>}
+          {error && (
+            <div role="alert" className="bg-danger/10 border border-danger/30 text-danger-text p-3 rounded-xl text-sm mb-4 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              {error}
+            </div>
+          )}
 
           <form onSubmit={verifyPasscode} className="space-y-4">
             <input
               type="password"
+              inputMode="numeric"
+              autoComplete="current-password"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
-              className="w-full bg-neutral-950 border border-neutral-800 focus:border-cyan-600 focus:ring-1 focus:ring-cyan-600 rounded-lg px-4 py-2.5 text-white text-sm outline-none transition-all text-center tracking-widest text-lg"
+              className={`w-full min-h-[44px] bg-sunken border rounded-xl px-4 py-2.5 text-ink text-base outline-none transition-colors text-center tracking-widest ${
+                error ? 'border-danger animate-shake' : 'border-stroke focus:border-brand-500'
+              }`}
               placeholder="••••"
               required
             />
-            <div className="flex gap-2">
+            <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={onBack}
-                className="flex-1 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-sm font-semibold transition-all"
+                className="min-h-[44px] py-2.5 bg-sunken border border-stroke hover:border-muted text-body-text hover:text-ink rounded-xl text-sm font-semibold transition-colors"
               >
-                Go Back
+                Back
               </button>
               <button
                 type="submit"
                 disabled={isLoading}
-                className="flex-1 py-2.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-sm font-semibold transition-all shadow-lg shadow-cyan-900/20 disabled:opacity-50"
+                className="flex-1 min-h-[44px] py-2.5 bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                {isLoading ? 'Verifying...' : 'Unlock'}
+                {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                {isLoading ? 'Verifying…' : 'Unlock'}
               </button>
             </div>
           </form>
@@ -174,159 +231,293 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
   }
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-neutral-950 overflow-y-auto">
-      <header className="pt-safe pb-4 border-b border-neutral-800 flex items-center px-4 md:px-8 bg-neutral-950/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-4 md:gap-6">
+    <div className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
+      <header className="pt-safe pb-4 border-b border-stroke flex items-center px-4 md:px-8 bg-canvas/95 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3 md:gap-6">
         <button
           onClick={onBack}
-          className="p-3 bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white rounded-full transition-all flex items-center justify-center shrink-0"
           title="Exit Admin"
+          aria-label="Exit Admin"
+          className="p-3 bg-sunken hover:bg-stroke text-body-text hover:text-ink rounded-full transition-colors flex items-center justify-center shrink-0"
         >
           <ArrowLeft className="w-6 h-6" />
         </button>
-        <div className="flex-1">
-          <h1 className="text-xl md:text-2xl font-semibold text-white">Admin Dashboard</h1>
-          <p className="hidden md:block text-xs text-neutral-500 uppercase tracking-widest mt-0.5">
-            {activeTown ? `Managing Town: ${activeTown}` : 'Manage Events & Users'}
+        <div className="flex-1 min-w-0">
+          <h1 className="text-xl font-bold text-ink tracking-tight">Admin</h1>
+          <p className="text-xs text-muted uppercase tracking-widest mt-0.5 font-semibold truncate">
+            {activeTown ? `Managing ${activeTown}` : 'Manage Events & Users'}
           </p>
         </div>
+        <button
+          onClick={loadAdminData}
+          aria-label="Refresh"
+          className="p-3 min-h-[44px] min-w-[44px] rounded-xl bg-sunken border border-stroke text-body-text hover:text-ink transition-colors flex items-center justify-center"
+        >
+          <RefreshCw className="w-4 h-4" />
+        </button>
       </header>
 
-      <div className="p-6 md:p-8 max-w-5xl mx-auto w-full grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8 md:pb-8">
-        
-        {/* Left Column: Settings & Users */}
-        <div className="space-y-8 col-span-1">
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-neutral-400 uppercase tracking-wider mb-4 flex items-center gap-2">
+      {/* Segmented tabs — one objective per view (ERG-02) */}
+      <div className="px-4 md:px-8 pt-4 sticky top-[calc(max(env(safe-area-inset-top),1rem)+4rem)] z-[5] bg-canvas/95 backdrop-blur-md pb-3">
+        <div className="max-w-5xl mx-auto grid grid-cols-3 p-1 bg-sunken rounded-xl gap-1" role="tablist">
+          {(['events', 'members', 'security'] as AdminTab[]).map(t => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`min-h-[44px] rounded-lg text-sm font-semibold transition-colors active:bg-surface/60 ${
+                tab === t ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
+              }`}
+            >
+              {t === 'events' ? 'Events' : t === 'members' ? 'Members' : 'Security'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-4 md:px-8 md:pb-8 max-w-5xl mx-auto w-full pb-8 flex-1">
+
+        {loadError && (
+          <div role="alert" className="mb-4 p-4 bg-danger/10 border border-danger/30 rounded-xl flex items-center gap-3 text-sm text-danger">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span className="flex-1">{loadError}</span>
+            <button onClick={loadAdminData} className="min-h-[44px] px-3 font-semibold rounded-lg hover:bg-danger/15 shrink-0 flex items-center gap-1.5">
+              <RefreshCw className="w-4 h-4" /> Retry
+            </button>
+          </div>
+        )}
+
+        {/* ---------- Events tab ---------- */}
+        {tab === 'events' && (
+          <div className="space-y-6">
+            <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
+              <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">
+                <Plus className="w-4 h-4" /> Create Event
+              </h3>
+              <form onSubmit={handleAddEvent} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="md:col-span-2 space-y-1.5">
+                  <label htmlFor="ev-title" className={labelClasses}>Event Title</label>
+                  <input id="ev-title" required value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} type="text" className={inputClasses} />
+                </div>
+                <div className="md:col-span-2 space-y-1.5">
+                  <label htmlFor="ev-date" className={labelClasses}>Date & Time</label>
+                  <input id="ev-date" required value={newEventDate} onChange={e => setNewEventDate(e.target.value)} type="datetime-local" className={`${inputClasses(!!publishError)} tabular`} />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="ev-town" className={labelClasses}>Town</label>
+                  <select
+                    id="ev-town"
+                    value={newEventTown}
+                    onChange={(e) => setNewEventTown(e.target.value)}
+                    className={`${inputClasses(!!publishError)} appearance-none`}
+                    required
+                  >
+                    <option value="" disabled>Select Town</option>
+                    {TOWNS.map(town => (
+                      <option key={town} value={town}>{town}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="ev-capacity" className={labelClasses}>Capacity</label>
+                  <input id="ev-capacity" required value={newEventCapacity} onChange={e => setNewEventCapacity(e.target.value)} type="number" min="1" inputMode="numeric" className={`${inputClasses(!!publishError)} tabular`} />
+                </div>
+                <div className="md:col-span-2 space-y-1.5">
+                  <label htmlFor="ev-location" className={labelClasses}>Location</label>
+                  <input id="ev-location" required value={newEventLocation} onChange={e => setNewEventLocation(e.target.value)} type="text" className={inputClasses} />
+                </div>
+                <div className="md:col-span-2 space-y-1.5">
+                  <label htmlFor="ev-desc" className={labelClasses}>Description</label>
+                  <textarea id="ev-desc" required value={newEventDescription} onChange={e => setNewEventDescription(e.target.value)} rows={3} className={`${inputClasses(!!publishError)} min-h-0 py-2.5`} />
+                </div>
+                {publishError && (
+                  <div role="alert" className="md:col-span-2 flex items-center gap-2 text-sm text-danger">
+                    <AlertCircle className="w-4 h-4 shrink-0" /> {publishError}
+                  </div>
+                )}
+                <div className="md:col-span-2">
+                  <button type="submit" disabled={publishing} className="min-h-[44px] bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white px-6 py-2.5 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-2">
+                    {publishing && <Loader2 className="w-4 h-4 animate-spin" />}
+                    {publishing ? 'Publishing…' : 'Create Event'}
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
+              <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">
+                <CalendarIcon className="w-4 h-4" /> Manage Events
+              </h3>
+              {isListLoading ? (
+                <div className="space-y-3 py-1">
+                  {[0, 1, 2].map(i => (
+                    <div key={i} className="py-3 space-y-2">
+                      <div className="skeleton h-4 w-1/3" />
+                      <div className="skeleton h-3 w-2/3" />
+                    </div>
+                  ))}
+                </div>
+              ) : events.length === 0 && !loadError ? (
+                <p className="text-sm text-muted text-center py-4">No events scheduled yet.</p>
+              ) : (
+                <div className="divide-y divide-stroke">
+                  {events.map((evt) => (
+                    <div key={evt.id} className="py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="text-ink font-semibold truncate">{evt.title}</h4>
+                        <p className="text-xs text-muted mt-1 tabular">
+                          {new Date(evt.date).toLocaleString()} · {evt.location} · {evt.currentRegistrations}/{evt.capacity} spots filled
+                        </p>
+                      </div>
+                      {pendingDeleteId === evt.id ? (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-xs font-semibold text-danger hidden sm:inline">Delete?</span>
+                          <button
+                            onClick={() => handleDeleteEvent(evt.id)}
+                            disabled={deletingId === evt.id}
+                            className="min-h-[44px] px-3 rounded-xl bg-danger-fill hover:bg-danger text-white text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                          >
+                            {deletingId === evt.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                            Confirm
+                          </button>
+                          <button
+                            onClick={() => setPendingDeleteId(null)}
+                            className="min-h-[44px] px-3 rounded-xl border border-stroke text-body-text text-xs font-semibold hover:text-ink"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => handleDeleteEvent(evt.id)}
+                          aria-label={`Delete ${evt.title}`}
+                          className="min-h-[44px] min-w-[44px] p-3 text-muted hover:text-danger hover:bg-danger/10 rounded-xl transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-5 h-5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {deleteError && (
+                <p role="alert" className="mt-3 text-sm text-danger flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" /> {deleteError}
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ---------- Members tab ---------- */}
+        {tab === 'members' && (
+          <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
+            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">
+              <Users className="w-4 h-4" /> User Access
+            </h3>
+            <div className="divide-y divide-stroke">
+              {isListLoading ? (
+                [0, 1, 2].map(i => (
+                  <div key={i} className="py-3 flex items-center gap-3">
+                    <div className="flex-1 space-y-2">
+                      <div className="skeleton h-4 w-1/3" />
+                      <div className="skeleton h-3 w-1/5" />
+                    </div>
+                    <div className="skeleton w-20 h-8 rounded-xl" />
+                  </div>
+                ))
+              ) : members.map(member => (
+                <div key={member.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-ink font-semibold truncate">{member.fullName}</p>
+                    <p className="text-xs text-muted uppercase font-medium">{member.role}</p>
+                  </div>
+                  {member.id !== gasAuth.getUserId() && (
+                    pendingRoleId === member.id ? (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-semibold text-danger hidden sm:inline">
+                          {member.role === 'admin' ? 'Revoke admin?' : 'Grant admin?'}
+                        </span>
+                        <button
+                          onClick={() => handleToggleRole(member.id, member.role)}
+                          disabled={roleBusyId === member.id}
+                          className="min-h-[44px] px-3 rounded-xl bg-brand-700 hover:bg-brand-600 text-white text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                        >
+                          {roleBusyId === member.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => setPendingRoleId(null)}
+                          className="min-h-[44px] px-3 rounded-xl border border-stroke text-body-text text-xs font-semibold hover:text-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleToggleRole(member.id, member.role)}
+                        className={`min-h-[44px] px-4 text-sm font-semibold rounded-xl transition-colors ${
+                          member.role === 'admin'
+                            ? 'bg-brand-100 text-brand-text hover:bg-brand-300/40'
+                            : 'bg-sunken border border-stroke text-body-text hover:text-ink'
+                        }`}
+                      >
+                        {member.role === 'admin' ? 'Revoke Admin' : 'Make Admin'}
+                      </button>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
+            {roleError && (
+              <p role="alert" className="mt-3 text-sm text-danger flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" /> {roleError}
+              </p>
+            )}
+          </section>
+        )}
+
+        {/* ---------- Security tab ---------- */}
+        {tab === 'security' && (
+          <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
+            <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">
               <Settings className="w-4 h-4" /> Admin Security
             </h3>
-            <form onSubmit={handleUpdatePasscode} className="space-y-3">
-              <label className="text-xs text-neutral-500 block">Change Admin Passcode</label>
+            <form onSubmit={handleUpdatePasscode} className="space-y-3 max-w-sm">
+              <label htmlFor="new-passcode" className={labelClasses}>Change Admin Passcode</label>
               <input
-                type="text"
+                id="new-passcode"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
                 value={newPasscode}
                 onChange={(e) => setNewPasscode(e.target.value)}
-                className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600"
-                placeholder="New Passcode"
+                className={inputClasses}
+                placeholder="New passcode"
                 required
               />
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-2 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-sm font-semibold transition-all"
+                className="min-h-[44px] px-5 bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white rounded-xl text-sm font-semibold transition-colors disabled:opacity-50 flex items-center gap-2"
               >
+                {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 Update Passcode
               </button>
-              {passcodeSuccess && <p className="text-green-400 text-xs mt-2">{passcodeSuccess}</p>}
-              {error && <p className="text-red-400 text-xs mt-2">{error}</p>}
-            </form>
-          </section>
-
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-neutral-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Users className="w-4 h-4" /> User Access
-            </h3>
-            <div className="space-y-3">
-              {members.map(member => (
-                <div key={member.id} className="flex items-center justify-between p-3 bg-neutral-950 border border-neutral-800 rounded-lg">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm text-white truncate">{member.fullName}</p>
-                    <p className="text-[10px] text-neutral-500 uppercase">{member.role}</p>
-                  </div>
-                  {member.id !== gasAuth.getUserId() && (
-                    <button
-                      onClick={() => handleToggleRole(member.id, member.role)}
-                      className={`text-xs font-semibold px-3 py-1 rounded-md ${
-                        member.role === 'admin' 
-                          ? 'bg-cyan-900/40 text-cyan-400 hover:bg-cyan-900/60' 
-                          : 'bg-neutral-800 text-neutral-400 hover:bg-neutral-700'
-                      }`}
-                    >
-                      {member.role === 'admin' ? 'Revoke Admin' : 'Make Admin'}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-
-        {/* Right Column: Events */}
-        <div className="col-span-2 space-y-8">
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-neutral-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <Plus className="w-4 h-4" /> Create Event
-            </h3>
-            <form onSubmit={handleAddEvent} className="grid grid-cols-2 gap-4">
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs text-neutral-500">Event Title</label>
-                <input required value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} type="text" className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600" />
-              </div>
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs text-neutral-500">Date & Time</label>
-                <input required value={newEventDate} onChange={e => setNewEventDate(e.target.value)} type="datetime-local" className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600" style={{colorScheme: 'dark'}} />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs text-neutral-500">Town</label>
-                <select
-                  value={newEventTown}
-                  onChange={(e) => setNewEventTown(e.target.value)}
-                  className="w-full bg-neutral-950 border border-neutral-800 focus:border-cyan-600 rounded-lg px-3 py-2 text-white text-sm outline-none transition-all appearance-none"
-                  required
-                >
-                  <option value="" disabled>Select Town</option>
-                  {TOWNS.map(town => (
-                    <option key={town} value={town}>{town}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs text-neutral-500">Capacity</label>
-                <input required value={newEventCapacity} onChange={e => setNewEventCapacity(e.target.value)} type="number" min="1" className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600" />
-              </div>
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs text-neutral-500">Location</label>
-                <input required value={newEventLocation} onChange={e => setNewEventLocation(e.target.value)} type="text" className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600" />
-              </div>
-              <div className="col-span-2 space-y-1.5">
-                <label className="text-xs text-neutral-500">Description</label>
-                <textarea required value={newEventDescription} onChange={e => setNewEventDescription(e.target.value)} rows={3} className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-600"></textarea>
-              </div>
-              <div className="col-span-2">
-                <button type="submit" disabled={isLoading} className="bg-cyan-600 hover:bg-cyan-500 text-white px-5 py-2.5 rounded-lg text-sm font-semibold transition-all shadow-lg shadow-cyan-900/20 disabled:opacity-50">
-                  Publish Event
-                </button>
-              </div>
-            </form>
-          </section>
-
-          <section className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
-            <h3 className="text-sm font-semibold text-neutral-400 uppercase tracking-wider mb-4 flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4" /> Manage Events
-            </h3>
-            <div className="space-y-4">
-              {events.map((evt) => (
-                <div key={evt.id} className="p-4 bg-neutral-950 border border-neutral-800 rounded-xl flex items-center justify-between group">
-                  <div>
-                    <h4 className="text-white font-medium">{evt.title}</h4>
-                    <p className="text-xs text-neutral-500 mt-1">
-                      {new Date(evt.date).toLocaleString()} • {evt.location} • {evt.currentRegistrations}/{evt.capacity} spots filled
-                    </p>
-                  </div>
-                  <button 
-                    onClick={() => handleDeleteEvent(evt.id)}
-                    className="p-2 text-neutral-600 hover:text-red-400 hover:bg-red-400/10 rounded-lg transition-colors"
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </div>
-              ))}
-              {events.length === 0 && (
-                <p className="text-sm text-neutral-500 text-center py-4">No events scheduled yet.</p>
+              {passcodeSuccess && (
+                <p role="status" className="text-success text-sm flex items-center gap-2">
+                  <Check className="w-4 h-4" /> {passcodeSuccess}
+                </p>
               )}
-            </div>
+              {error && (
+                <p role="alert" className="text-danger text-sm flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4" /> {error}
+                </p>
+              )}
+            </form>
           </section>
+        )}
 
-        </div>
       </div>
     </div>
   );
