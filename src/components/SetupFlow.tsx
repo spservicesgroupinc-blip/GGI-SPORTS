@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Check, MapPin, PartyPopper, Loader2, AlertCircle, Sparkles } from 'lucide-react';
 import { gasAuth } from '../services/gasService';
-
-const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
+import { TOWNS } from '../lib/towns';
 
 interface SetupFlowProps {
   /** Called once registration succeeds: role + where to land in the app. */

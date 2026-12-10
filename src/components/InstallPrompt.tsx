@@ -79,7 +79,7 @@ export default function InstallPrompt() {
             </p>
             <button
               onClick={install}
-              className="press min-h-[40px] px-4 rounded-full bg-brand-700 text-white text-sm font-bold shrink-0"
+              className="press min-h-[44px] px-4 rounded-full bg-brand-700 text-white text-sm font-bold shrink-0"
             >
               Install
             </button>
@@ -95,7 +95,7 @@ export default function InstallPrompt() {
         <button
           onClick={dismiss}
           aria-label="Dismiss install suggestion"
-          className="p-2.5 min-h-[40px] min-w-[40px] -mr-1 flex items-center justify-center text-muted hover:text-ink rounded-full shrink-0"
+          className="p-2.5 min-h-[44px] min-w-[44px] -mr-1 flex items-center justify-center text-muted hover:text-ink rounded-full shrink-0"
         >
           <X className="w-4 h-4" />
         </button>

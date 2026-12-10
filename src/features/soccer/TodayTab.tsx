@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Check, Flame, HelpCircle, Lock, Minus, PartyPopper, Plus, Trophy, X } from 'lucide-react';
+import { Award, Check, HelpCircle, Lock, Minus, PartyPopper, Pencil, Plus, Trophy, X } from 'lucide-react';
 import {
   DAY_LABELS, todayKey, weekKeys, parseKey,
   currentWeeklyStreak, completedWeeksTotal, longestWeeklyStreak,
@@ -16,9 +16,11 @@ interface TodayTabProps {
 
 type Which = 'jugglePb' | 'wallPb';
 
-const CONFETTI_COLORS = ['#F97316', '#FDBA74', '#1D4ED8', '#4ADE80', '#FBBF24'];
-const CONFETTI_LEFTS = [10, 24, 38, 52, 66, 80, 92];
-
+/**
+ * Daily training screen.
+ * Hierarchy: today's checklist first, week progress second, records and
+ * milestones third — the action a kid opens the tab to take is never buried.
+ */
 export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrills }: TodayTabProps) {
   const [editWhich, setEditWhich] = useState<Which | null>(null);
   const [editValue, setEditValue] = useState(0);
@@ -32,6 +34,10 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
   const weekComplete = stampCount >= GOAL;
   const streak = useMemo(() => currentWeeklyStreak(data.logs), [data.logs]);
   const longest = useMemo(() => longestWeeklyStreak(data.logs), [data.logs]);
+
+  const doneToday = data.logs[today] || [];
+  const doneCount = HABITS.filter(h => doneToday.includes(h.id)).length;
+  const allDone = doneCount === HABITS.length;
 
   // celebrate the moment the week goal is reached
   const [celebratedWeek, setCelebratedWeek] = useState<string | null>(null);
@@ -77,190 +83,78 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
     } as Record<string, boolean>;
   }, [data]);
 
-  const PB_STEPS: Record<Which, number> = { jugglePb: 1, wallPb: 1 };
+  const unlockedCount = BADGES.filter(b => unlocked[b.id]).length;
+  const nextLocked = BADGES.find(b => !unlocked[b.id]);
+  const daysToGoal = Math.max(0, GOAL - stampCount);
 
   return (
-    <div className="space-y-5">
-      {/* Celebration toast */}
+    <div className="space-y-6">
       {celebrate && (
-        <div className="relative overflow-hidden rounded-3xl bg-brand-100 px-5 py-4 animate-pop-in" role="status">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16">
-            {CONFETTI_LEFTS.map((left, i) => (
-              <span
-                key={i}
-                className="confetti-piece"
-                style={{
-                  left: `${left}%`,
-                  backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-                  animationDelay: `${i * 90}ms`,
-                }}
-              />
-            ))}
-          </div>
-          <div className="flex items-center gap-3">
-            <PartyPopper className="w-6 h-6 text-brand-700 shrink-0" />
-            <p className="font-extrabold text-ink">{celebrate}</p>
-          </div>
+        <div
+          role="status"
+          className="animate-pop-in flex items-center gap-3 rounded-2xl bg-brand-100 px-4 py-3"
+        >
+          <span
+            className="w-9 h-9 rounded-full bg-brand-700 text-white flex items-center justify-center shrink-0"
+            aria-hidden="true"
+          >
+            <PartyPopper className="w-5 h-5" />
+          </span>
+          <p className="text-sm font-extrabold text-ink">{celebrate}</p>
         </div>
       )}
 
-      {/* Personal Best strip */}
-      <section aria-label="Personal bests" className="animate-rise-in">
-        <div className="flex items-baseline justify-between px-1 mb-2">
-          <h2 className="text-sm font-extrabold text-ink uppercase tracking-wider">Personal Bests</h2>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <PBStat
-            label="Juggling PB"
-            value={`${data.records.jugglePb}`}
-            unit="touches"
-            onClick={() => openEdit('jugglePb')}
-          />
-          <PBStat
-            label="50 Wall Passes"
-            value={data.records.wallPb === null ? '—' : `${data.records.wallPb}`}
-            unit="seconds"
-            onClick={() => openEdit('wallPb')}
-          />
-          <PBStat label="Weekly Streak" value={`${Math.max(longest, streak)}`} unit="weeks best" readOnly />
-        </div>
-
-        {/* Quick-edit popover (stepper) */}
-        {editWhich && (
-          <div className="relative z-20 -mt-1 animate-pop-in">
-            <div className="mt-2 mx-auto max-w-xs bg-surface rounded-3xl shadow-float border border-stroke/60 p-4">
-              <div className="flex items-center justify-between">
-                <p className="font-bold text-ink text-sm">
-                  {editWhich === 'jugglePb' ? 'Juggling PB' : 'Fastest 50 wall passes'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setEditWhich(null)}
-                  aria-label="Cancel editing record"
-                  className="press min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-full text-muted hover:text-ink"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex items-center justify-center gap-4 mt-2">
-                <button
-                  type="button"
-                  onClick={() => setEditValue(v => Math.max(editWhich === 'jugglePb' ? 0 : 1, v - PB_STEPS[editWhich]))}
-                  aria-label="Decrease value"
-                  className="press min-h-[44px] min-w-[44px] rounded-full bg-sunken flex items-center justify-center text-ink"
-                >
-                  <Minus className="w-5 h-5" />
-                </button>
-                <span className="text-3xl font-extrabold text-ink tabular min-w-[64px] text-center">
-                  {editValue}
-                  <span className="text-sm text-muted font-bold ml-1">{editWhich === 'jugglePb' ? 'touches' : 'sec'}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setEditValue(v => v + PB_STEPS[editWhich])}
-                  aria-label="Increase value"
-                  className="press min-h-[44px] min-w-[44px] rounded-full bg-sunken flex items-center justify-center text-ink"
-                >
-                  <Plus className="w-5 h-5" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={saveRecord}
-                className="press mt-3 w-full min-h-[44px] rounded-full bg-brand-700 hover:bg-brand-600 text-white font-bold shadow-brand"
-              >
-                Save PB
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* Weekly stamp card */}
-      <section
-        aria-label="Weekly stamp card"
-        className={`animate-rise-in animate-delay-100 rounded-3xl px-5 py-5 transition-colors ${
-          weekComplete ? 'bg-brand-100' : 'bg-surface shadow-soft'
-        }`}
-      >
-        <div className="flex items-center justify-between">
+      {/* 1 — the daily action */}
+      <section aria-labelledby="today-habits-heading" className="animate-rise-in">
+        <div className="flex items-end justify-between gap-3 px-1 mb-2.5">
           <div>
-            <h2 className="text-base font-extrabold text-ink">This week's stamps</h2>
-            <p className="text-xs text-muted mt-0.5">
-              {weekComplete
-                ? 'Weekly goal complete — weekend rep is a bonus!'
-                : `${GOAL - stampCount} more day${GOAL - stampCount === 1 ? '' : 's'} to hit the goal`}
-            </p>
+            <h2 id="today-habits-heading" className="text-xl font-extrabold text-ink tracking-tight">
+              Today's habits
+            </h2>
+            <p className="text-xs text-muted mt-0.5">Tap a habit when it's done.</p>
           </div>
-          <div
-            className={`flex items-center gap-1.5 px-3 min-h-[36px] rounded-full text-sm font-extrabold tabular ${
-              weekComplete ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
+          <span
+            className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
+              allDone ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
             }`}
-            aria-label={`Weekly streak: ${streak} complete weeks`}
+            aria-label={`${doneCount} of ${HABITS.length} habits complete`}
           >
-            <Flame className={`w-4 h-4 ${streak > 0 ? 'text-white' : 'text-brand-600'}`} />
-            {streak}
-          </div>
+            {allDone && <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />}
+            {allDone ? 'All done' : `${doneCount} of ${HABITS.length}`}
+          </span>
         </div>
-        <div className="grid grid-cols-7 gap-1.5 mt-4" role="list" aria-label="Days of this week">
-          {week.map((key, i) => {
-            const isToday = key === today;
-            const isFuture = key > today;
-            return (
-              <div
-                key={key}
-                role="listitem"
-                aria-label={`${DAY_LABELS[i]}: ${stamped[i] ? 'stamped' : isFuture ? 'upcoming' : 'not stamped yet'}`}
-                className={`aspect-square rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
-                  stamped[i]
-                    ? 'bg-brand-700 text-white shadow-brand'
-                    : isFuture
-                      ? 'border-2 border-dashed border-stroke text-muted'
-                      : 'bg-sunken text-muted'
-                } ${isToday && !stamped[i] ? 'ring-2 ring-brand-400' : ''}`}
-              >
-                <span className="text-[10px] font-bold uppercase">{DAY_LABELS[i]}</span>
-                {stamped[i] ? <Check className="w-4 h-4" strokeWidth={3.5} /> : <span className="text-xs tabular">{parseKey(key).getDate()}</span>}
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-xs text-muted mt-3 flex items-center gap-1.5">
-          <Trophy className="w-3.5 h-3.5 text-brand-600" />
-          Any 1 habit stamps the day — hit 4 days to bank the week.
-        </p>
-      </section>
 
-      {/* Daily habit checklist */}
-      <section aria-label="Today's habits" className="animate-rise-in animate-delay-200">
-        <h2 className="text-sm font-extrabold text-ink uppercase tracking-wider px-1 mb-2">Today's Habits</h2>
-        <div className="space-y-2">
+        <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
           {HABITS.map(habit => {
-            const done = (data.logs[today] || []).includes(habit.id);
+            const done = doneToday.includes(habit.id);
             const drill = habit.drillIds.length > 0 ? habit.drillIds[0] : null;
             return (
-              <div key={habit.id} className="flex items-stretch gap-2">
+              <div key={habit.id} className="flex items-stretch border-t border-stroke/60 first:border-t-0">
                 <button
                   type="button"
                   onClick={() => onToggleHabit(habit.id)}
                   aria-pressed={done}
                   aria-label={`${habit.title} — ${done ? 'completed today, tap to undo' : 'tap to check off'}`}
-                  className={`press flex-1 min-h-[60px] rounded-full px-4 flex items-center gap-3 transition-colors ${
-                    done ? 'bg-brand-700 text-white shadow-brand' : 'bg-surface shadow-soft text-ink hover:text-ink'
-                  }`}
+                  className="press flex-1 min-h-[60px] pl-4 pr-2 py-2.5 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
                 >
                   <span
-                    className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                      done ? 'bg-white/25' : 'bg-brand-100'
+                    className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                      done ? 'bg-brand-700 border-brand-700 text-white' : 'border-stroke text-brand-400'
                     }`}
                     aria-hidden="true"
                   >
-                    {done ? <Check className="w-5 h-5" strokeWidth={3} /> : <span className="w-2.5 h-2.5 rounded-full bg-brand-500" />}
+                    {done ? (
+                      <Check className="w-4 h-4" strokeWidth={3} />
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-current" />
+                    )}
                   </span>
-                  <span className="flex-1 min-w-0 text-left">
-                    <span className="block text-[15px] font-bold leading-tight">{habit.title}</span>
-                    <span className={`block text-xs leading-tight mt-0.5 truncate ${done ? 'text-white/80' : 'text-muted'}`}>
-                      {habit.detail}
+                  <span className="flex-1 min-w-0">
+                    <span className={`block text-[15px] font-bold leading-snug ${done ? 'text-muted' : 'text-ink'}`}>
+                      {habit.title}
+                    </span>
+                    <span className={`block text-[13px] leading-snug mt-0.5 truncate ${done ? 'text-brand-text font-semibold' : 'text-muted'}`}>
+                      {done ? 'Done today' : habit.detail}
                     </span>
                   </span>
                 </button>
@@ -270,7 +164,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
                     onClick={() => onOpenDrills(habit.drillIds)}
                     aria-label={`How to do ${habit.title}`}
                     title="How-To"
-                    className="press min-h-[44px] min-w-[44px] my-auto rounded-full bg-surface border border-stroke flex items-center justify-center text-muted hover:text-brand-text shrink-0"
+                    className="press w-12 shrink-0 flex items-center justify-center text-muted hover:text-brand-text hover:bg-sunken/40"
                   >
                     <HelpCircle className="w-5 h-5" />
                   </button>
@@ -281,36 +175,201 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
         </div>
       </section>
 
-      {/* Milestone badges */}
-      <section aria-label="Milestone badges" className="animate-rise-in animate-delay-300">
-        <h2 className="text-sm font-extrabold text-ink uppercase tracking-wider px-1 mb-2">Milestones</h2>
-        <div className="grid grid-cols-4 gap-2">
-          {BADGES.map(badge => {
-            const isUnlocked = unlocked[badge.id];
-            return (
-              <div
-                key={badge.id}
-                title={`${badge.title} — ${badge.hint}`}
-                className={`rounded-2xl px-1 py-3 flex flex-col items-center gap-1.5 text-center ${
-                  isUnlocked ? 'bg-brand-100' : 'bg-sunken/60'
-                }`}
-              >
-                <span
-                  className={`w-9 h-9 rounded-full flex items-center justify-center ${
-                    isUnlocked ? 'bg-brand-700 text-white shadow-brand' : 'bg-stroke/40 text-muted'
+      {/* 2 — week goal, kept to one compact card */}
+      <section aria-labelledby="week-heading" className="animate-rise-in animate-delay-100">
+        <div className="rounded-3xl bg-surface shadow-soft px-4 py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="week-heading" className="text-base font-extrabold text-ink">This week</h2>
+              <p className="text-xs text-muted mt-0.5">
+                {weekComplete
+                  ? 'Goal complete — extra days are bonus stamps.'
+                  : `${daysToGoal} more day${daysToGoal === 1 ? '' : 's'} to bank the week`}
+              </p>
+            </div>
+            <span
+              className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
+                weekComplete ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
+              }`}
+              aria-label={`${stampCount} of ${GOAL} goal days stamped`}
+            >
+              {weekComplete ? (
+                <>
+                  <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" /> Goal met
+                </>
+              ) : (
+                <>{Math.min(stampCount, GOAL)} / {GOAL} days</>
+              )}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-7 gap-1.5 mt-3" role="list" aria-label="Days of this week">
+            {week.map((key, i) => {
+              const isToday = key === today;
+              const isFuture = key > today;
+              const dayName = parseKey(key).toLocaleDateString(undefined, { weekday: 'long' });
+              return (
+                <div
+                  key={key}
+                  role="listitem"
+                  aria-label={`${dayName}: ${stamped[i] ? 'stamped' : isFuture ? 'upcoming' : 'not stamped yet'}`}
+                  className={`h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 ${
+                    stamped[i]
+                      ? 'bg-brand-700 text-white'
+                      : isFuture
+                        ? 'bg-sunken/60 text-muted'
+                        : isToday
+                          ? 'bg-brand-50 text-ink ring-1 ring-inset ring-brand-400'
+                          : 'bg-sunken text-muted'
                   }`}
-                  aria-hidden="true"
                 >
-                  {isUnlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
-                </span>
-                <span className={`text-[10px] font-bold leading-tight ${isUnlocked ? 'text-brand-text' : 'text-muted'}`}>
-                  {badge.title}
-                </span>
-              </div>
-            );
-          })}
+                  <span className={`text-[9px] font-extrabold uppercase tracking-wide ${stamped[i] ? 'text-white/80' : ''}`}>
+                    {DAY_LABELS[i]}
+                  </span>
+                  {stamped[i] ? (
+                    <Check className="w-4 h-4" strokeWidth={3} />
+                  ) : (
+                    <span className="text-xs font-bold tabular">{parseKey(key).getDate()}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] leading-snug text-muted mt-2.5 flex items-start gap-1.5">
+            <Trophy className="w-3.5 h-3.5 text-brand-600 shrink-0 mt-px" aria-hidden="true" />
+            Any habit stamps the day. Four stamped days banks the week.
+          </p>
         </div>
-        <p className="text-[11px] text-muted mt-2 px-1">{BADGES.map(b => `${b.title}: ${b.hint}`).join(' · ')}</p>
+      </section>
+
+      {/* 3 — records and badges in one compact card */}
+      <section aria-labelledby="progress-heading" className="animate-rise-in animate-delay-200">
+        <div className="flex items-baseline justify-between px-1 mb-2">
+          <h2 id="progress-heading" className="text-xs font-extrabold text-muted uppercase tracking-[0.14em]">
+            Your progress
+          </h2>
+          <span className="text-[11px] text-muted tabular">
+            {unlockedCount} of {BADGES.length} milestones
+          </span>
+        </div>
+
+        <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
+          <div>
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
+              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">Personal bests</h3>
+              <span className="text-[10px] text-muted">Tap a score to update</span>
+            </div>
+            <div className="grid grid-cols-3 divide-x divide-stroke/60">
+              <PBStat
+                label="Juggling PB"
+                value={`${data.records.jugglePb}`}
+                unit="touches"
+                onClick={() => openEdit('jugglePb')}
+              />
+              <PBStat
+                label="50 wall passes"
+                value={data.records.wallPb === null ? '—' : `${data.records.wallPb}`}
+                unit="seconds"
+                onClick={() => openEdit('wallPb')}
+              />
+              <PBStat
+                label="Weekly streak"
+                value={`${Math.max(longest, streak)}`}
+                unit="weeks best"
+                readOnly
+              />
+            </div>
+          </div>
+
+          <div className="border-t border-stroke/60 px-4 py-3.5">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted mb-2.5">Milestones</h3>
+            <ul role="list" className="grid grid-cols-4 gap-2">
+              {BADGES.map(badge => {
+                const isUnlocked = unlocked[badge.id];
+                return (
+                  <li
+                    key={badge.id}
+                    title={`${badge.title} — ${badge.hint}`}
+                    className="flex flex-col items-center gap-1.5 text-center"
+                  >
+                    <span
+                      className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                        isUnlocked ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-muted'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {isUnlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                    </span>
+                    <span className={`text-[10px] font-bold leading-tight ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
+                      {badge.title}
+                    </span>
+                    <span className="sr-only">{isUnlocked ? 'Unlocked.' : `Locked. ${badge.hint}.`}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="text-[11px] leading-snug text-muted mt-3">
+              {nextLocked ? (
+                <>Next up: <span className="font-semibold text-body-text">{nextLocked.hint}</span></>
+              ) : (
+                'All milestones unlocked — legend.'
+              )}
+            </p>
+          </div>
+        </div>
+
+        {/* Inline record editor */}
+        {editWhich && (
+          <div
+            role="group"
+            aria-label={editWhich === 'jugglePb' ? 'Edit juggling personal best' : 'Edit wall pass record'}
+            className="mt-2 rounded-2xl bg-surface border border-stroke/60 shadow-float p-4 animate-pop-in"
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-extrabold text-ink">
+                {editWhich === 'jugglePb' ? 'Juggling PB' : 'Fastest 50 wall passes'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setEditWhich(null)}
+                aria-label="Cancel editing record"
+                className="press min-h-[44px] min-w-[44px] -mr-2 flex items-center justify-center rounded-full text-muted hover:text-ink"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-3 mt-1">
+              <button
+                type="button"
+                onClick={() => setEditValue(v => Math.max(editWhich === 'jugglePb' ? 0 : 1, v - 1))}
+                aria-label="Decrease value"
+                className="press min-h-[44px] min-w-[44px] rounded-full bg-sunken flex items-center justify-center text-ink"
+              >
+                <Minus className="w-5 h-5" />
+              </button>
+              <span className="text-2xl font-extrabold text-ink tabular">
+                {editValue}
+                <span className="text-xs text-muted font-bold ml-1">{editWhich === 'jugglePb' ? 'touches' : 'sec'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setEditValue(v => v + 1)}
+                aria-label="Increase value"
+                className="press min-h-[44px] min-w-[44px] rounded-full bg-sunken flex items-center justify-center text-ink"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={saveRecord}
+              className="press mt-3 w-full min-h-[44px] rounded-full bg-brand-700 hover:bg-brand-600 text-white font-bold shadow-brand"
+            >
+              Save best
+            </button>
+          </div>
+        )}
       </section>
     </div>
   );
@@ -325,23 +384,31 @@ function PBStat({
   onClick?: () => void;
   readOnly?: boolean;
 }) {
-  const Wrapper = readOnly ? 'div' : 'button';
+  const inner = (
+    <>
+      <span className="text-[22px] font-extrabold text-ink tabular leading-none">{value}</span>
+      <span className="mt-1 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wide text-muted leading-tight text-center">
+        {label}
+        {!readOnly && <Pencil className="w-3 h-3 shrink-0" aria-hidden="true" />}
+      </span>
+      <span className="text-[10px] text-muted/80 leading-tight mt-0.5">{unit}</span>
+    </>
+  );
+
+  const classes = 'min-h-[80px] w-full px-2 py-3 flex flex-col items-center justify-center text-center';
+
+  if (readOnly) {
+    return <div className={classes}>{inner}</div>;
+  }
+
   return (
-    <Wrapper
-      {...(readOnly ? {} : {
-        type: 'button' as const,
-        onClick,
-        'aria-label': `${label}: ${value} ${unit}. Tap to update.`,
-      })}
-      className={`press min-h-[64px] rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-0.5 bg-surface shadow-soft text-center ${
-        readOnly ? '' : 'hover:shadow-float'
-      }`}
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`${label}: ${value} ${unit}. Tap to update.`}
+      className={`press ${classes} hover:bg-sunken/50 active:bg-sunken/70`}
     >
-      <span className="text-2xl font-extrabold text-ink tabular leading-none">{value}</span>
-      <span className="text-[10px] font-bold uppercase tracking-wide text-muted leading-tight">{label}</span>
-      <span className="text-[9px] text-muted/80 leading-none">{unit}</span>
-    </Wrapper>
+      {inner}
+    </button>
   );
 }
-
-// (end of file)

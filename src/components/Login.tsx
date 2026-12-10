@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { gasAuth } from '../services/gasService';
 import { Trophy, Loader2, AlertCircle, Check } from 'lucide-react';
 import SetupFlow from './SetupFlow';
+import { TOWNS } from '../lib/towns';
 
 interface LoginProps {
   onLogin: (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => void;
@@ -26,8 +27,6 @@ export default function Login({ onLogin }: LoginProps) {
       localStorage.removeItem('ggi_account_deleted');
     }
   }, []);
-
-  const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

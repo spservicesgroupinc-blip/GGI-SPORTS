@@ -100,16 +100,21 @@ export const mergeData = (local: SoccerData, remote: SoccerData): SoccerData => 
     const set = new Set([...(logs[day] || []), ...habits]);
     logs[day] = Array.from(set);
   }
+  // Wall PB: lower is better. A side that hasn't set one yet adopts the
+  // other; when both are set, the faster (smaller) time wins.
+  let wallPb: number | null;
+  if (local.records.wallPb === null) {
+    wallPb = remote.records?.wallPb ?? null;
+  } else if (remote.records?.wallPb == null) {
+    wallPb = local.records.wallPb;
+  } else {
+    wallPb = Math.min(local.records.wallPb, remote.records.wallPb);
+  }
   return {
     logs,
     records: {
       jugglePb: Math.max(local.records.jugglePb, remote.records?.jugglePb || 0),
-      wallPb:
-        local.records.wallPb === null
-          ? remote.records?.wallPb ?? null
-          : remote.records?.wallPb == null
-            ? local.records.wallPb
-            : Math.min(local.records.wallPb, remote.records.wallPb),
+      wallPb,
     },
   };
 };

@@ -29,7 +29,7 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  const currentUserId = gasAuth.getUserId();
+  const currentUserId = gasAuth.getUserId() || '';
 
   // Filter out optimistic messages that are now in the real messages list
   const activeMessages = [...messages, ...optimisticMessages].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());

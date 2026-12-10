@@ -4,9 +4,10 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target } from 'lucide-react';
+import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
+import CreateEventSheet from './components/CreateEventSheet';
 import Chat from './components/Chat';
 import Dashboard from './components/Dashboard';
 import Profile from './components/Profile';
@@ -14,12 +15,15 @@ import DirectMessages from './components/DirectMessages';
 import InstallPrompt from './components/InstallPrompt';
 import SoccerTracker from './features/soccer/SoccerTracker';
 import { fetchFromGas, gasAuth } from './services/gasService';
+import { TOWNS } from './lib/towns';
 
 type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer';
 
-const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
-
 const STAGGER = ['', 'animate-delay-100', 'animate-delay-200', 'animate-delay-300', 'animate-delay-400'];
+
+/** Capacity 0 means "no limit" — those events can never be full. */
+const isEventFull = (event: { capacity: number; currentRegistrations: number }) =>
+  event.capacity > 0 && event.currentRegistrations >= event.capacity;
 
 const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof LayoutTemplate }[] = [
   { view: 'dashboard', label: 'Dashboard', icon: LayoutTemplate },
@@ -32,7 +36,9 @@ const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof LayoutTemplate }[
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(gasAuth.isAuthenticated());
   const [view, setView] = useState<ViewMode>('dashboard');
-  const [userRole, setUserRole] = useState<string>('user');
+  // Hydrate from the persisted session — otherwise admins lose the Admin
+  // button on every refresh (the role was only set during login).
+  const [userRole, setUserRole] = useState<string>(() => gasAuth.getRole());
   const [activeTown, setActiveTown] = useState<string | null>(gasAuth.getActiveTown());
   const [userTowns, setUserTowns] = useState<string[]>(gasAuth.getTowns());
   const [isSwitchingTown, setIsSwitchingTown] = useState(false);
@@ -57,6 +63,17 @@ export default function App() {
   // Focused-task tracking so global bottom nav can hide (ERG-04)
   const [dmThreadOpen, setDmThreadOpen] = useState(false);
 
+  // Member event organizer — any signed-in user can schedule events
+  const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
+  const createTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const statusTimerRef = useRef<number | null>(null);
+  const showStatus = (message: string) => {
+    setStatusNotice(message);
+    if (statusTimerRef.current) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => setStatusNotice(null), 4000);
+  };
+
   // Inbox sub-tab: town-wide chat or direct messages
   const [inboxTab, setInboxTab] = useState<'chat' | 'dms'>('chat');
 
@@ -76,6 +93,7 @@ export default function App() {
   });
 
   const toastedMessageIds = useRef<Set<string>>(new Set());
+  const toastTimerRef = useRef<number | null>(null);
   const [activeToast, setActiveToast] = useState<{ id: string, text: string, fromUser: string, fromUserId: string } | null>(null);
 
   useEffect(() => {
@@ -129,7 +147,8 @@ export default function App() {
                    if (navigator.vibrate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate(200);
                 } catch(e) {}
 
-                setTimeout(() => setActiveToast(null), 4000);
+                if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+                toastTimerRef.current = window.setTimeout(() => setActiveToast(null), 4000);
             }
         }
       }
@@ -156,10 +175,30 @@ export default function App() {
     return () => window.removeEventListener('gas-unauthorized', handleUnauthorized);
   }, []);
 
-  const loadData = async () => {
+  // Latest town, readable from inside an in-flight request.
+  const activeTownRef = useRef(activeTown);
+  activeTownRef.current = activeTown;
+
+  const pollState = useRef({ inFlight: false, queued: false, seq: 0 });
+  const loadData = async (opts?: { force?: boolean }) => {
     if (!isAuthenticated || !activeTown) return;
+    const state = pollState.current;
+    if (state.inFlight) {
+      // Never stack polls: a slow backend response would otherwise let the
+      // 15-second timer pile up requests (and lock waits) on top of each other.
+      // A forced refresh (after a write or a town switch) runs once when the
+      // current request finishes instead of being silently dropped.
+      if (opts?.force) state.queued = true;
+      return;
+    }
+    state.inFlight = true;
+    const seq = ++state.seq;
+    const town = activeTown;
     try {
-      const data = await fetchFromGas('pollData', { town: activeTown });
+      const data = await fetchFromGas('pollData', { town });
+      // Discard stale responses: switching towns while a poll is in flight
+      // must not overwrite the new town's events/chat with the old town's.
+      if (seq !== state.seq || town !== activeTownRef.current) return;
       if (data) {
         setEvents(data.events || []);
         setMessages(data.messages || []);
@@ -169,8 +208,16 @@ export default function App() {
       setIsStale(false);
       setLastUpdated(Date.now());
     } catch (err) {
-      console.error('Failed to poll data:', err);
-      setIsStale(true);
+      if (seq === state.seq && town === activeTownRef.current) {
+        console.error('Failed to poll data:', err);
+        setIsStale(true);
+      }
+    } finally {
+      state.inFlight = false;
+      if (state.queued) {
+        state.queued = false;
+        loadData();
+      }
     }
   };
 
@@ -178,7 +225,7 @@ export default function App() {
     let interval: ReturnType<typeof setInterval>;
     if (isAuthenticated && activeTown) {
       setIsLoadingEvents(true);
-      loadData().finally(() => {
+      loadData({ force: true }).finally(() => {
         setIsLoadingEvents(false);
       });
       interval = setInterval(() => {
@@ -190,6 +237,16 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, activeTown]);
+
+  // Organizer/admin delete. Lets the error bubble so the confirm control can
+  // show a recoverable message, and updates the board without a full reload.
+  const handleDeleteEvent = async (eventId: string) => {
+    await fetchFromGas('deleteEvent', { id: eventId });
+    setEvents(prev => prev.filter(e => e.id !== eventId));
+    setSelectedEventUrlId(null);
+    setRegisterError(null);
+    loadData();
+  };
 
   const handleRegister = async (eventId: string) => {
     setRegisteringEventId(eventId);
@@ -210,9 +267,13 @@ export default function App() {
       const friendly =
         raw === 'Already registered for this event'
           ? "You're already registered for this event."
-          : raw === 'unauthorized'
-            ? 'Your session expired — please sign in again.'
-            : "Couldn't reach the club server. Check your connection and try again.";
+          : raw === 'Event is full'
+            ? 'This event just filled up.'
+            : raw === 'unauthorized'
+              ? 'Your session expired — please sign in again.'
+              : raw.startsWith('LOCK_TIMEOUT')
+                ? 'The club board is busy — try again in a moment.'
+                : "Couldn't reach the club server. Check your connection and try again.";
       setRegisterError({ eventId, message: friendly });
     } finally {
       setRegisteringEventId(null);
@@ -226,7 +287,7 @@ export default function App() {
 
   const handleLoginSuccess = (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => {
     setIsAuthenticated(true);
-    if(role) setUserRole(role);
+    setUserRole(role || gasAuth.getRole());
     setActiveTown(gasAuth.getActiveTown());
     setUserTowns(gasAuth.getTowns());
     // Fresh signups land in the Avatar Studio; sign-ins go to the Dashboard.
@@ -240,7 +301,9 @@ export default function App() {
     try {
       if (!userTowns.includes(town)) {
         const res = await fetchFromGas('addTownToUser', { townToAdd: town });
-        setUserTowns(res.towns || [...userTowns, town]);
+        const towns = res.towns || [...userTowns, town];
+        setUserTowns(towns);
+        gasAuth.setTowns(towns);
       }
       gasAuth.setActiveTown(town);
       setActiveTown(town);
@@ -257,13 +320,41 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
+  const handleEventCreated = async (town: string) => {
+    // The new event lives in the town it was published to. If that isn't the
+    // active town, switch the board there so the organizer actually sees it.
+    if (town && town !== activeTown) {
+      await handleTownChange(town);
+    } else {
+      loadData({ force: true });
+    }
+    showStatus(town ? `Event posted to ${town}.` : 'Event posted to the board.');
+    createTriggerRef.current?.focus();
+  };
+
+  const handleLogout = async () => {
+    // Revoke the session server-side so a copied token stops working.
+    try { await fetchFromGas('logout'); } catch { /* best effort */ }
     gasAuth.logout();
     setIsAuthenticated(false);
     setView('dashboard');
   };
 
   const selectedEvent = events.find(e => e.id === selectedEventUrlId);
+
+  // Mobile event detail behaves like a modal: move focus into it, let Escape
+  // dismiss it, and keep the covered board out of the tab order mentally.
+  const mobileDetailBackRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const isMobile = !window.matchMedia('(min-width: 1024px)').matches;
+    if (!(selectedEvent && view === 'calendar') || !isMobile) return;
+    mobileDetailBackRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedEventUrlId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedEventUrlId, view]);
 
   // Focused tasks hide the global bottom nav (ERG-04)
   const isFocusedTask = view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
@@ -305,7 +396,7 @@ export default function App() {
           )}
       </span>
       <button
-        onClick={loadData}
+        onClick={() => loadData({ force: true })}
         className="flex items-center gap-1.5 min-h-[44px] px-3 font-semibold rounded-lg bg-warning/15 hover:bg-warning/25 active:scale-[0.98] transition-all shrink-0"
       >
         <RefreshCw className="w-4 h-4" /> Retry
@@ -342,7 +433,7 @@ export default function App() {
         </div>
 
         <div className="px-4 pb-4 border-b border-stroke">
-          <label htmlFor="town-desktop" className="text-xs font-semibold text-muted uppercase tracking-wider block mb-2">Active Town</label>
+          <span className="text-xs font-semibold text-muted uppercase tracking-wider block mb-2">Active Town</span>
           <div className="relative">
             {townSelect(false)}
             <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
@@ -403,7 +494,6 @@ export default function App() {
         {view === 'admin' ? (
           <AdminPanel
             onBack={() => setView('calendar')}
-            userRole={userRole}
             onRoleUpdate={setUserRole}
           />
         ) : view === 'soccer' ? (
@@ -468,14 +558,27 @@ export default function App() {
                   </div>
                   {townError && <p role="alert" className="md:hidden mt-1 text-xs text-danger font-medium">{townError}</p>}
                 </div>
-                {userRole === 'admin' && (
+                <div className="flex items-center gap-2 shrink-0">
                   <button
-                    onClick={() => setView('admin')}
-                    className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white px-4 text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
+                    onClick={(e) => {
+                      createTriggerRef.current = e.currentTarget;
+                      setIsCreateEventOpen(true);
+                    }}
+                    aria-label="Create event"
+                    className="press min-h-[44px] pl-3.5 pr-4 rounded-full bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-bold transition-colors flex items-center gap-1.5 shadow-brand"
                   >
-                    <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
+                    <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New event</span>
                   </button>
-                )}
+                  {userRole === 'admin' && (
+                    <button
+                      onClick={() => setView('admin')}
+                      aria-label="Admin panel"
+                      className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke hover:text-ink text-body-text text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
+                    >
+                      <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
+                    </button>
+                  )}
+                </div>
               </header>
 
               <div className="p-4 md:p-8 pt-4 max-w-5xl mx-auto w-full flex-1 pb-28 md:pb-8">
@@ -537,12 +640,12 @@ export default function App() {
                     </h3>
                     <p className="text-base text-body-text mt-2 max-w-sm mx-auto">
                       {events.length === 0
-                        ? 'New events are posted by club administrators as they are scheduled.'
+                        ? 'Be the first to organize something — practices, games, team dinners all live here.'
                         : 'Try a different search or switch the date filter back to all events.'}
                     </p>
                     <div className="flex items-center justify-center gap-3 mt-6">
                       <button
-                        onClick={loadData}
+                        onClick={() => loadData({ force: true })}
                         className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke text-sm font-semibold text-body-text hover:text-ink active:scale-[0.98] transition-all flex items-center gap-2"
                       >
                         <RefreshCw className="w-4 h-4" /> Refresh
@@ -555,12 +658,15 @@ export default function App() {
                           Clear search
                         </button>
                       )}
-                      {userRole === 'admin' && events.length === 0 && (
+                      {events.length === 0 && (
                         <button
-                          onClick={() => setView('admin')}
-                          className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-semibold transition-colors"
+                          onClick={(e) => {
+                            createTriggerRef.current = e.currentTarget;
+                            setIsCreateEventOpen(true);
+                          }}
+                          className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-semibold transition-colors flex items-center gap-1.5"
                         >
-                          Create Event
+                          <Plus className="w-4 h-4" /> Create Event
                         </button>
                       )}
                     </div>
@@ -569,7 +675,7 @@ export default function App() {
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
                     {filteredEvents.map((evt, i) => {
                       const isSelected = selectedEventUrlId === evt.id;
-                      const isFull = evt.currentRegistrations >= evt.capacity;
+                      const isFull = isEventFull(evt);
                       const fillPct = evt.capacity > 0 ? Math.min(100, Math.round((evt.currentRegistrations / evt.capacity) * 100)) : 0;
                       const d = new Date(evt.date);
                       return (
@@ -602,22 +708,24 @@ export default function App() {
                               </div>
                             </div>
                           </div>
-                          {/* Capacity meter */}
+                          {/* Capacity meter — 0 means no limit */}
                           <div className="mt-4">
                             <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
                               <span className={isFull ? 'text-warning-text' : 'text-muted'}>
-                                {isFull ? 'Full — waitlist only' : 'Spots filling'}
+                                {evt.capacity === 0 ? 'No limit' : isFull ? 'Full — waitlist only' : 'Spots filling'}
                               </span>
                               <span className={`tabular ${isFull ? 'text-warning-text' : 'text-brand-text'}`}>
-                                {evt.currentRegistrations} / {evt.capacity}
+                                {evt.capacity === 0 ? `${evt.currentRegistrations} going` : `${evt.currentRegistrations} / ${evt.capacity}`}
                               </span>
                             </div>
-                            <div className="h-2 rounded-full bg-sunken overflow-hidden">
-                              <div
-                                className={`h-full rounded-full origin-left ${isFull ? 'bg-warning' : 'bg-gradient-to-r from-brand-300 to-brand-500'}`}
-                                style={{ width: `${fillPct}%`, animation: 'grow-bar 500ms cubic-bezier(0.22,1,0.36,1) both' }}
-                              />
-                            </div>
+                            {evt.capacity > 0 && (
+                              <div className="h-2 rounded-full bg-sunken overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full origin-left ${isFull ? 'bg-warning' : 'bg-gradient-to-r from-brand-300 to-brand-500'}`}
+                                  style={{ width: `${fillPct}%`, animation: 'grow-bar 500ms cubic-bezier(0.22,1,0.36,1) both' }}
+                                />
+                              </div>
+                            )}
                           </div>
                         </button>
                       );
@@ -631,12 +739,15 @@ export default function App() {
             <aside className="hidden lg:flex w-80 bg-surface border-l border-stroke flex-col shrink-0">
               {selectedEvent ? (
                 <EventDetail
+                  key={selectedEvent.id}
                   event={selectedEvent}
                   onRegister={handleRegister}
                   registering={registeringEventId === selectedEvent.id}
-                  error={registerError?.eventId === selectedEvent.id ? registerError.message : null}
+                  error={registerError && registerError.eventId === selectedEvent.id ? registerError.message : null}
                   onDismissError={() => setRegisterError(null)}
                   myName={gasAuth.getFullName()}
+                  canDelete={selectedEvent.createdBy === gasAuth.getUserId() || userRole === 'admin'}
+                  onDelete={() => handleDeleteEvent(selectedEvent.id)}
                 />
               ) : (
                 <div className="p-6 h-full flex flex-col items-center justify-center text-center space-y-4 text-muted">
@@ -653,6 +764,16 @@ export default function App() {
 
         {/* Install suggestion — sits above the dock, only when not installed */}
         <InstallPrompt />
+
+        {/* Member event organizer sheet — any signed-in user */}
+        <CreateEventSheet
+          open={isCreateEventOpen}
+          onClose={() => {
+            setIsCreateEventOpen(false);
+            createTriggerRef.current?.focus();
+          }}
+          onCreated={handleEventCreated}
+        />
 
         {/* Mobile Bottom Navigation — floating pill dock */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
@@ -683,9 +804,15 @@ export default function App() {
 
         {/* Mobile Event Details Overlay */}
         {selectedEvent && view === 'calendar' && (
-          <div className="lg:hidden absolute inset-0 z-30 bg-canvas flex flex-col animate-rise-in">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Event details"
+            className="lg:hidden absolute inset-0 z-40 bg-canvas flex flex-col animate-rise-in"
+          >
             <header className="pt-safe pb-4 border-b border-stroke flex items-center px-4 sticky top-0 bg-canvas/95 backdrop-blur-md shrink-0 gap-3">
               <button
+                ref={mobileDetailBackRef}
                 onClick={() => setSelectedEventUrlId(null)}
                 aria-label="Back to events"
                 title="Back"
@@ -701,7 +828,7 @@ export default function App() {
             </div>
 
             <div className="p-4 bg-surface border-t border-stroke shrink-0 pb-safe">
-              {registerError?.eventId === selectedEvent.id && (
+              {registerError && registerError.eventId === selectedEvent.id && (
                 <div role="alert" className="flex items-center gap-2 text-sm text-danger mb-3">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span className="flex-1">{registerError.message}</span>
@@ -713,10 +840,27 @@ export default function App() {
                 registering={registeringEventId === selectedEvent.id}
                 onRegister={() => handleRegister(selectedEvent.id)}
               />
+              {(selectedEvent.createdBy === gasAuth.getUserId() || userRole === 'admin') && (
+                <DeleteEventControl
+                  key={selectedEvent.id}
+                  eventTitle={selectedEvent.title}
+                  onDelete={() => handleDeleteEvent(selectedEvent.id)}
+                  compact
+                />
+              )}
             </div>
           </div>
         )}
       </div>
+
+      {/* Action confirmation (create event, etc.) — announced to screen readers */}
+      {statusNotice && (
+        <div role="status" aria-live="polite" className="absolute top-safe pt-4 left-0 right-0 flex justify-center z-50 pointer-events-none px-4">
+          <div className="bg-ink text-canvas text-sm font-semibold px-4 py-2.5 rounded-full shadow-float animate-drop-in max-w-[90%] text-center">
+            {statusNotice}
+          </div>
+        </div>
+      )}
 
       {/* Global Toast Notification */}
       {activeToast && (
@@ -750,7 +894,9 @@ function EventDetailBody({ event }: { event: any }) {
   return (
     <>
       <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 bg-brand-100 text-brand-text w-fit rounded-full tabular">
-        {event.currentRegistrations} / {event.capacity} spots filled
+        {event.capacity > 0
+          ? `${event.currentRegistrations} / ${event.capacity} spots filled`
+          : `${event.currentRegistrations} going · no limit`}
       </div>
 
       <div className="space-y-4">
@@ -768,7 +914,7 @@ function EventDetailBody({ event }: { event: any }) {
           <MapPin className="w-5 h-5 text-muted shrink-0 mt-0.5" />
           <div>
             <div className="text-sm font-semibold text-ink">Location</div>
-            <div className="text-sm text-body-text">{event.location}</div>
+            <div className="text-sm text-body-text">{event.location || 'Location TBD'}</div>
           </div>
         </div>
       </div>
@@ -776,7 +922,7 @@ function EventDetailBody({ event }: { event: any }) {
       <div>
         <div className="text-sm font-semibold text-ink mb-2">About this event</div>
         <p className="text-base text-body-text leading-relaxed whitespace-pre-wrap">
-          {event.description}
+          {event.description || 'No details yet.'}
         </p>
       </div>
 
@@ -831,7 +977,7 @@ function RegisterButton({ event, myName, registering, onRegister }: { event: any
       </button>
     );
   }
-  if (event.currentRegistrations >= event.capacity) {
+  if (isEventFull(event)) {
     return (
       <button disabled className="w-full min-h-[48px] py-3 bg-sunken text-muted rounded-full text-sm font-semibold cursor-not-allowed">
         Event is Full
@@ -849,24 +995,114 @@ function RegisterButton({ event, myName, registering, onRegister }: { event: any
   );
 }
 
-function EventDetail({ event, onRegister, registering, error, onDismissError, myName }: {
+/**
+ * Organizer/admin delete control: two-step inline confirm (matches the admin
+ * panel pattern), with its own busy/error state so the caller can just bubble
+ * a rejected promise.
+ */
+function DeleteEventControl({ eventTitle, onDelete, compact = false }: {
+  eventTitle: string;
+  onDelete: () => Promise<void>;
+  compact?: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const confirm = async () => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await onDelete();
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      setError(
+        raw === 'unauthorized'
+          ? 'Your session expired — sign in again.'
+          : "Couldn't delete the event. It may already be gone — refresh and check."
+      );
+      setConfirming(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  if (error) {
+    return (
+      <div role="alert" className={`flex items-center gap-2 text-sm text-danger ${compact ? 'mt-2 justify-center' : 'mt-4'}`}>
+        <AlertCircle className="w-4 h-4 shrink-0" />
+        <span>{error}</span>
+      </div>
+    );
+  }
+
+  if (confirming) {
+    return (
+      <div
+        className={`flex items-center gap-2 ${compact ? 'mt-2' : 'mt-4'}`}
+        role="group"
+        aria-label="Confirm event deletion"
+      >
+        <span className="text-xs text-muted flex-1 min-w-0 truncate">Delete “{eventTitle}”?</span>
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          disabled={deleting}
+          className="press min-h-[44px] px-3 rounded-xl bg-sunken border border-stroke text-xs font-semibold text-body-text hover:text-ink disabled:opacity-50"
+        >
+          Keep
+        </button>
+        <button
+          type="button"
+          onClick={confirm}
+          disabled={deleting}
+          className="press min-h-[44px] px-3 rounded-xl bg-danger-fill hover:bg-danger text-white text-xs font-bold disabled:opacity-50 flex items-center gap-1.5"
+        >
+          {deleting
+            ? <><Loader2 className="w-4 h-4 animate-spin" /> Deleting…</>
+            : <><Trash2 className="w-4 h-4" /> Delete</>}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => setConfirming(true)}
+      className={`press min-h-[44px] px-3 rounded-xl text-xs font-semibold text-danger hover:bg-danger/10 flex items-center gap-1.5 ${compact ? 'mt-2' : 'mt-4'}`}
+    >
+      <Trash2 className="w-4 h-4" /> Delete event
+    </button>
+  );
+}
+
+function EventDetail({ event, onRegister, registering, error, onDismissError, myName, canDelete, onDelete }: {
   event: any;
   onRegister: (id: string) => void;
   registering: boolean;
   error: string | null;
   onDismissError: () => void;
   myName: string;
+  canDelete: boolean;
+  onDelete: () => Promise<void>;
 }) {
   return (
     <div className="p-6 h-full flex flex-col overflow-y-auto space-y-6">
       <div>
         <h2 className="text-xl font-bold text-ink mb-2">{event.title}</h2>
         <div className="flex items-center gap-2 text-xs font-semibold px-3 py-1.5 bg-brand-100 text-brand-text w-fit rounded-full tabular">
-          {event.currentRegistrations} / {event.capacity} spots filled
+          {event.capacity > 0
+            ? `${event.currentRegistrations} / ${event.capacity} spots filled`
+            : `${event.currentRegistrations} going · no limit`}
         </div>
       </div>
 
       <EventDetailBody event={event} />
+
+      {canDelete && (
+        <DeleteEventControl eventTitle={event.title} onDelete={onDelete} />
+      )}
 
       <div className="mt-auto pt-6">
         {error && (

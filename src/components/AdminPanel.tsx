@@ -4,19 +4,24 @@ import { Settings, Users, Key, Trash2, Calendar as CalendarIcon, Plus, ArrowLeft
 
 interface AdminPanelProps {
   onBack: () => void;
-  userRole: string;
   onRoleUpdate: (newRole: string) => void;
 }
 
 type AdminTab = 'events' | 'members' | 'security';
 
-export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPanelProps) {
+/** Now, formatted for an <input type="datetime-local"> min attribute. */
+function nowLocalInput(): string {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 16);
+}
+
+export default function AdminPanel({ onBack, onRoleUpdate }: AdminPanelProps) {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
   const activeTown = gasAuth.getActiveTown();
 
   const [tab, setTab] = useState<AdminTab>('events');
@@ -32,7 +37,6 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
   const [newEventLocation, setNewEventLocation] = useState('');
   const [newEventDescription, setNewEventDescription] = useState('');
   const [newEventCapacity, setNewEventCapacity] = useState('20');
-  const [newEventTown, setNewEventTown] = useState(activeTown || '');
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
 
@@ -125,10 +129,12 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
     setPublishError(null);
     try {
       await fetchFromGas('addEvent', {
-        town: newEventTown,
+        // The admin list is scoped to the active town, so create there — a
+        // different town would publish successfully but never appear here.
+        town: activeTown || '',
         event: {
           title: newEventTitle,
-          date: newEventDate,
+          date: new Date(newEventDate).toISOString(),
           location: newEventLocation,
           description: newEventDescription,
           capacity: parseInt(newEventCapacity, 10) || 0
@@ -301,26 +307,18 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-date" className={labelClasses}>Date & Time</label>
-                  <input id="ev-date" required value={newEventDate} onChange={e => setNewEventDate(e.target.value)} type="datetime-local" className={`${inputClasses(!!publishError)} tabular`} />
+                  <input id="ev-date" required value={newEventDate} onChange={e => setNewEventDate(e.target.value)} type="datetime-local" min={nowLocalInput()} className={`${inputClasses(!!publishError)} tabular`} />
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="ev-town" className={labelClasses}>Town</label>
-                  <select
-                    id="ev-town"
-                    value={newEventTown}
-                    onChange={(e) => setNewEventTown(e.target.value)}
-                    className={`${inputClasses(!!publishError)} appearance-none`}
-                    required
-                  >
-                    <option value="" disabled>Select Town</option>
-                    {TOWNS.map(town => (
-                      <option key={town} value={town}>{town}</option>
-                    ))}
-                  </select>
+                  <span className={labelClasses}>Town</span>
+                  <div className="min-h-[44px] flex items-center px-3 rounded-xl bg-sunken border border-stroke text-body-text text-sm">
+                    {activeTown || 'No town selected'}
+                  </div>
+                  <p className="text-xs text-muted">Switch towns on the Events board to schedule elsewhere.</p>
                 </div>
                 <div className="space-y-1.5">
-                  <label htmlFor="ev-capacity" className={labelClasses}>Capacity</label>
-                  <input id="ev-capacity" required value={newEventCapacity} onChange={e => setNewEventCapacity(e.target.value)} type="number" min="1" inputMode="numeric" className={`${inputClasses(!!publishError)} tabular`} />
+                  <label htmlFor="ev-capacity" className={labelClasses}>Capacity (0 = no limit)</label>
+                  <input id="ev-capacity" required value={newEventCapacity} onChange={e => setNewEventCapacity(e.target.value)} type="number" min="0" inputMode="numeric" className={`${inputClasses(!!publishError)} tabular`} />
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-location" className={labelClasses}>Location</label>
@@ -366,7 +364,7 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
                       <div className="min-w-0">
                         <h4 className="text-ink font-semibold truncate">{evt.title}</h4>
                         <p className="text-xs text-muted mt-1 tabular">
-                          {new Date(evt.date).toLocaleString()} · {evt.location} · {evt.currentRegistrations}/{evt.capacity} spots filled
+                          {new Date(evt.date).toLocaleString()} · {evt.location || 'Location TBD'} · {evt.capacity > 0 ? `${evt.currentRegistrations}/${evt.capacity} spots filled` : `${evt.currentRegistrations} going (no limit)`}
                         </p>
                       </div>
                       {pendingDeleteId === evt.id ? (

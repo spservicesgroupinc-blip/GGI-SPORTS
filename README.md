@@ -23,7 +23,6 @@ Browser (this repo)  ──POST──▶  Google Apps Script Web App  ──▶ 
 
 - `src/services/gasService.ts` — single backend client; session persists in `localStorage`
 - `Code.gs` — the entire backend: paste into script.google.com and deploy as a Web app (Execute as: Me · Access: Anyone). `setupSheets()` self-heals the database schema.
-- `gas-backend.js` — mirror of `Code.gs` kept in sync
 
 ## Run locally
 
@@ -48,10 +47,7 @@ Browser (this repo)  ──POST──▶  Google Apps Script Web App  ──▶ 
 ## Backend setup (once)
 
 1. Create a new project at [script.google.com](https://script.google.com), paste `Code.gs`, run `setup()` once.
+   *(A brand-new club must first replace `DB_SPREADSHEET_ID` in `Code.gs` with its own database's ID.)*
 2. Deploy → New deployment → **Web app** → Execute as: Me · Who has access: Anyone.
 3. Copy the `/exec` URL into `.env.local` / Vercel env.
 4. *(Optional, for Avatar Studio)* Project Settings → Script Properties → add `OPENROUTER_API_KEY`. Verify any time with `GGI Sports → Run diagnostics` in the editor menu.
-
-## Regenerating the backend mirror
-
-After editing `Code.gs`, copy it over `gas-backend.js` so both stay identical.

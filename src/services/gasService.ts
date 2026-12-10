@@ -9,19 +9,43 @@ export const GAS_URL = ((import.meta.env.NEXT_PUBLIC_GAS_WEB_APP_URL || import.m
 
 const SESSION_KEY = 'ggi_session';
 
+/** The transport only talks to Apps Script — except in dev, where a localhost
+ *  mock can stand in for the backend when the real deployment is unavailable.
+ *  Hostname equality (not a prefix check) so script.google.com.evil.com fails. */
+const isAllowedGasUrl = (url: string) => {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' && parsed.hostname === 'script.google.com') return true;
+    if (
+      import.meta.env.DEV &&
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) return true;
+    return false;
+  } catch {
+    return false;
+  }
+};
+
 interface StoredSession {
   token: string;
   userId: string;
   fullName: string;
+  role?: string;
   towns: string[];
   activeTown: string | null;
   avatarUrl?: string;
 }
 
 export async function callGas(payload: any, retryCount = 0) {
-  if (!GAS_URL || !GAS_URL.startsWith('https://script.google.com')) {
+  if (!GAS_URL || !isAllowedGasUrl(GAS_URL)) {
     throw new Error('Please provide a valid Google Apps Script Web App URL (must start with https://script.google.com)');
   }
+
+  // Apps Script can occasionally hang on a lock wait; never leave a spinner
+  // running forever. 45s is above the backend's worst-case lock wait + retry.
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 45000);
 
   try {
     const response = await fetch(GAS_URL, {
@@ -32,6 +56,7 @@ export async function callGas(payload: any, retryCount = 0) {
       // GAS web apps always answer /exec with a 302 to script.googleusercontent.com
       // before the real response — never let the fetch treat that as terminal.
       redirect: 'follow',
+      signal: controller.signal,
       body: JSON.stringify(payload),
     });
 
@@ -41,8 +66,10 @@ export async function callGas(payload: any, retryCount = 0) {
 
     const text = await response.text();
 
-    // Check if the response is actually an HTML login page due to wrong GAS deployment permissions
-    if (text.trim().toLowerCase().startsWith('<!doctype html>') || text.includes('<html')) {
+    // A GAS deployment with the wrong permissions answers with an HTML login
+    // page. Only inspect the START of the body — a chat message containing
+    // "<html" inside valid JSON must not be misread as an HTML response.
+    if (text.trim().startsWith('<')) {
       throw new Error('Google Apps Script returned an HTML page. Ensure it is deployed with "Execute as: Me" and "Who has access: Anyone".');
     }
 
@@ -70,11 +97,16 @@ export async function callGas(payload: any, retryCount = 0) {
       await new Promise(r => setTimeout(r, 500 * (retryCount + 1) + Math.floor(Math.random() * 300)));
       return callGas(payload, retryCount + 1);
     }
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('The club server took too long to respond. Check your connection and try again.');
+    }
     console.error('GAS Request Failed:', error);
-    if (error instanceof TypeError && error.message.includes('fetch')) {
+    if (error instanceof TypeError) {
       throw new Error('Could not reach the server (CORS error or network failure). Check the URL.');
     }
     throw error;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -82,6 +114,7 @@ export async function callGas(payload: any, retryCount = 0) {
 let sessionToken: string | null = null;
 let currentUserId: string | null = null;
 let currentFullName: string | null = null;
+let currentRole: string = 'user';
 let currentTowns: string[] = [];
 let activeTown: string | null = null;
 let currentAvatarUrl: string | null = null;
@@ -95,6 +128,7 @@ function persistSession() {
     token: sessionToken,
     userId: currentUserId || '',
     fullName: currentFullName || 'Member',
+    role: currentRole,
     towns: currentTowns,
     activeTown: activeTown,
     avatarUrl: currentAvatarUrl || '',
@@ -111,6 +145,7 @@ function hydrateSession() {
     sessionToken = session.token;
     currentUserId = session.userId;
     currentFullName = session.fullName;
+    currentRole = session.role === 'admin' ? 'admin' : 'user';
     currentTowns = Array.isArray(session.towns) ? session.towns : [];
     activeTown = session.activeTown || (currentTowns.length > 0 ? currentTowns[0] : null);
     currentAvatarUrl = session.avatarUrl || null;
@@ -121,34 +156,34 @@ function hydrateSession() {
 
 hydrateSession();
 
+/** Applies a login/register response to in-memory + persisted session state. */
+function startSession(data: any) {
+  sessionToken = data.token;
+  currentUserId = data.userId;
+  currentFullName = data.fullName;
+  currentRole = data.role === 'admin' ? 'admin' : 'user';
+  currentTowns = data.towns || [];
+  activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
+  currentAvatarUrl = data.avatarUrl || null;
+  persistSession();
+  return data;
+}
+
 export const gasAuth = {
   login: async (username: string, password: string) => {
     // The instruction specifies username is the full name, we map it to "email" for the payload
     const data = await callGas({ action: 'login', email: username, password });
-    sessionToken = data.token;
-    currentUserId = data.userId;
-    currentFullName = data.fullName;
-    currentTowns = data.towns || [];
-    activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
-    currentAvatarUrl = data.avatarUrl || null;
-    persistSession();
-    return data;
+    return startSession(data);
   },
   register: async (username: string, password: string, town: string) => {
     const data = await callGas({ action: 'register', email: username, password, town });
-    sessionToken = data.token;
-    currentUserId = data.userId;
-    currentFullName = data.fullName;
-    currentTowns = data.towns || [];
-    activeTown = currentTowns.length > 0 ? currentTowns[0] : null;
-    currentAvatarUrl = data.avatarUrl || null;
-    persistSession();
-    return data;
+    return startSession(data);
   },
   logout: () => {
     sessionToken = null;
     currentUserId = null;
     currentFullName = null;
+    currentRole = 'user';
     currentTowns = [];
     activeTown = null;
     currentAvatarUrl = null;
@@ -156,6 +191,7 @@ export const gasAuth = {
   },
   getToken: () => sessionToken,
   getUserId: () => currentUserId,
+  getRole: () => currentRole,
   getFullName: () => currentFullName || 'Member',
   getAvatarUrl: () => currentAvatarUrl || '',
   /** Keeps the in-memory + persisted avatar in sync after generation/reset. */
@@ -169,8 +205,14 @@ export const gasAuth = {
     persistSession();
   },
   getTowns: () => currentTowns,
+  /** Keeps the persisted membership list in sync when the user joins a town. */
+  setTowns: (towns: string[]) => {
+    currentTowns = Array.isArray(towns) ? towns : [];
+    persistSession();
+  },
   setActiveTown: (town: string) => {
     activeTown = town;
+    if (town && !currentTowns.includes(town)) currentTowns = [...currentTowns, town];
     persistSession();
   },
   getActiveTown: () => activeTown,
@@ -185,12 +227,11 @@ export async function fetchFromGas(action: string, payload: any = {}, opts: { si
   }
 
   try {
-    return await callGas({
-      action,
-      token,
-      town: activeTown,
-      ...payload,
-    });
+    // Identity fields are applied last so a payload can never spoof the
+    // session token or action; town stays caller-overridable (pollData
+    // passes an explicit one) and otherwise falls back to the active town.
+    const body = { town: activeTown, ...payload };
+    return await callGas({ ...body, action, token });
   } catch (error) {
     if (opts.silent) return null; // caller owns the fallback (e.g. soccer tracker)
     throw error;

@@ -1,8 +1,19 @@
+# Dependencies
 node_modules/
-build/
+
+# Build output (Vercel builds from source)
 dist/
-coverage/
+
+# Local env files — never commit deployment URLs or secrets
+.env
+.env.local
+.env*.local
+
+# OS / editor noise
 .DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
 *.log
-.env*
-!.env.example
+npm-debug.log*

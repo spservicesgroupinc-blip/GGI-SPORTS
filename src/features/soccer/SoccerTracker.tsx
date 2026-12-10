@@ -77,16 +77,16 @@ export default function SoccerTracker() {
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       <header className="pt-safe pb-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <h1 className="text-xl font-extrabold text-ink tracking-tight">Soccer Training</h1>
           {/* Sub-tabs */}
-          <div className="grid grid-cols-2 p-1 bg-sunken rounded-full gap-1" role="tablist" aria-label="Soccer section">
+          <div className="grid grid-cols-2 p-1 bg-sunken rounded-full gap-1 shrink-0" role="tablist" aria-label="Soccer section">
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'today'}
               onClick={() => setTab('today')}
-              className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`press min-h-[44px] px-3.5 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors ${
                 tab === 'today' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
               }`}
             >
@@ -97,7 +97,7 @@ export default function SoccerTracker() {
               role="tab"
               aria-selected={tab === 'guide'}
               onClick={() => setTab('guide')}
-              className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`press min-h-[44px] px-3.5 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors ${
                 tab === 'guide' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
               }`}
             >

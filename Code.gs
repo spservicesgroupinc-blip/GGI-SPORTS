@@ -42,9 +42,8 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
-const DEFAULT_SETTINGS = [
-  ["admin_passcode", "1234"] // Change this in the app: Admin â Security (strongly recommended)
-];
+/** The admin passcode is generated randomly at setup — never ship a known
+ *  default like "1234". Admins can change it in the app: Admin → Security. */
 
 /* ============================================================
    Editor menu â makes first-run setup and diagnostics easy
@@ -64,20 +63,41 @@ function onOpen() {
  * Creates the database spreadsheet if needed, all sheets with correct
  * headers, and seeds default settings. Safe to run repeatedly.
  */
+
+/** Plaintext of an admin passcode generated during THIS execution — lets
+ *  setup() display the freshly generated code even though only its hash
+ *  is stored in the sheet. */
+let seededAdminPasscode_ = null;
+
 function setup() {
-  const ss = setupSheets();
+  const ss = setupSheets(true);
   let userCount = 0;
   const users = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
   for (let i = 1; i < users.length; i++) {
     if (users[i][0]) userCount++;
+  }
+  // Surface the admin passcode so the owner can hand it to club admins.
+  let adminPasscode = "";
+  const settingRows = ss.getSheetByName(SHEETS.SETTINGS).getDataRange().getValues();
+  for (let i = 1; i < settingRows.length; i++) {
+    if (settingRows[i][0] === "admin_passcode") adminPasscode = String(settingRows[i][1]);
+  }
+  // A hashed passcode can't be displayed (that's the point of hashing it).
+  // A fresh setup gets the plaintext from this same execution's seeding;
+  // an older deployment still shows its stored plaintext until the first
+  // successful verify migrates it to a hash.
+  if (isValidPasswordRecord_(adminPasscode)) {
+    adminPasscode = seededAdminPasscode_ || "(hashed — shown only when first generated)";
   }
   const message =
     "Setup complete.\n\n" +
     "Database: " + ss.getName() + "\n" +
     "URL: " + ss.getUrl() + "\n" +
     "Members: " + userCount + "\n\n" +
-    "Next: Deploy â New deployment â Web app\n" +
-    "Execute as: Me Â· Access: Anyone\n" +
+    "Admin passcode: " + (adminPasscode || "(missing — run setup again)") + "\n" +
+    "Keep this private. Admins can change it in the app: Admin → Security.\n\n" +
+    "Next: Deploy → New deployment → Web app\n" +
+    "Execute as: Me · Access: Anyone\n" +
     "Then paste the /exec URL into the app's .env.local\n" +
     "as NEXT_PUBLIC_GAS_WEB_APP_URL.";
   Logger.log(message);
@@ -155,6 +175,32 @@ function withLock_(fn, timeoutMs) {
 }
 
 /* ============================================================
+   Shared sheet helpers
+   ============================================================ */
+
+/** Fetches a sheet by name, creating it with its header row and a frozen
+ *  first row when missing. Every write path that must not fail on a
+ *  missing tab goes through here. */
+function getOrCreateSheet_(ss, name) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.appendRow(HEADERS[name]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+/** 0-based index of the first data row whose column matches value, or -1.
+ *  Row 0 is the header and is never scanned. */
+function findRowIndex_(rows, col, value) {
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][col] === value) return i;
+  }
+  return -1;
+}
+
+/* ============================================================
    Database bootstrap
    ============================================================ */
 
@@ -162,58 +208,78 @@ function withLock_(fn, timeoutMs) {
  *  re-deployments always target this database, never a stray
  *  container-bound spreadsheet or a stale DB_ID Script Property.
  *  (Docs: https://docs.google.com/spreadsheets/d/1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo/edit)
+ *  A brand-new club deployment must replace this ID with its own
+ *  database's ID, then run setup().
  */
 const DB_SPREADSHEET_ID = "1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo";
 
 function getDb() {
-  // EXPLICIT database first: the pinned club spreadsheet wins over anything
-  // else so a re-paste/redeploy can never silently point at a stray
-  // container-bound spreadsheet or an old DB_ID property.
-  const props = PropertiesService.getScriptProperties();
-  const explicit = DB_SPREADSHEET_ID || props.getProperty("DB_ID");
-  if (explicit) {
-    try {
-      const ss = SpreadsheetApp.openById(explicit);
-      if (ss) return ss;
-    } catch (e) {}
-  }
-
-  let ss;
+  // If the pinned database cannot be opened, FAIL LOUDLY. Silently falling
+  // back would create a second, empty "EventSync Database" and split the
+  // club's data across two spreadsheets — the worst possible failure.
   try {
-    ss = SpreadsheetApp.getActiveSpreadsheet();
-  } catch (e) {} // Ignore if not container bound
-
-  if (!ss) {
-    const id = props.getProperty("DB_ID");
-    if (id) {
-      try {
-        ss = SpreadsheetApp.openById(id);
-      } catch (e) {}
-    }
-    if (!ss) {
-      ss = SpreadsheetApp.create("EventSync Database");
-      props.setProperty("DB_ID", ss.getId());
-    }
+    return SpreadsheetApp.openById(DB_SPREADSHEET_ID);
+  } catch (e) {
+    throw new Error(
+      "Could not open the club database (" + DB_SPREADSHEET_ID + "). " +
+      "Check that the Google account running this script still has access to it. " +
+      (e && e.message ? e.message : "")
+    );
   }
-  return ss;
 }
 
-/** Idempotent: creates any missing sheet AND repairs short/missing header rows. */
-function setupSheets() {
+/** Healthy databases are re-checked at most this often (ms). */
+const SCHEMA_CACHE_MS = 5 * 60 * 1000;
+
+/** Idempotent: creates any missing sheet AND repairs short/missing header rows.
+ *  Fast path is READ-ONLY and cached: a healthy database returns without taking
+ *  the script lock and without re-reading every sheet on every request, so
+ *  concurrent requests never queue behind housekeeping. */
+function setupSheets(force) {
   const ss = getDb();
   if (!ss) throw new Error("Could not initialize database");
+
+  const props = PropertiesService.getScriptProperties();
+  const checkedAt = Number(props.getProperty("SCHEMA_CHECKED_AT") || 0);
+  if (!force && checkedAt && (Date.now() - checkedAt) < SCHEMA_CACHE_MS) {
+    return ss; // recently verified healthy — skip even the read checks
+  }
 
   // Columns that must stay plain text (@) so Sheets never turns "00123"
   // or an all-digit password/id into a number (which breaks lookups).
   const TEXT_COLS = {};
-  TEXT_COLS[SHEETS.USERS] = [1, 3]; // id, password
-  TEXT_COLS[SHEETS.EVENTS] = [1];
+  TEXT_COLS[SHEETS.USERS] = [1, 3]; // id, password hash
+  TEXT_COLS[SHEETS.EVENTS] = [1, 7]; // id, createdBy
   TEXT_COLS[SHEETS.REGISTRATIONS] = [1, 2, 3];
-  TEXT_COLS[SHEETS.SESSIONS] = [1];
-  TEXT_COLS[SHEETS.MESSAGES] = [1];
+  TEXT_COLS[SHEETS.SESSIONS] = [1, 2]; // token, userId
+  TEXT_COLS[SHEETS.MESSAGES] = [1, 2]; // id, userId
   TEXT_COLS[SHEETS.DIRECT_MESSAGES] = [1, 2, 3];
   TEXT_COLS[SHEETS.SOCCER_LOGS] = [1];
 
+  // ---- Read-only health check (no lock) ----
+  let needsRepair = false;
+  for (const name of Object.keys(HEADERS)) {
+    const expected = HEADERS[name];
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) { needsRepair = true; break; }
+    const lastCol = sheet.getLastColumn();
+    if (lastCol < expected.length) { needsRepair = true; break; }
+  }
+  const formatsApplied = props.getProperty("TEXT_FORMATS_V2") === "1";
+  if (!formatsApplied) needsRepair = true;
+  if (!needsRepair) {
+    const settings = ss.getSheetByName(SHEETS.SETTINGS);
+    const existing = settings.getDataRange().getValues();
+    const seeded = existing.some(r => r[0] === "admin_passcode");
+    if (!seeded) needsRepair = true;
+  }
+
+  if (!needsRepair) {
+    props.setProperty("SCHEMA_CHECKED_AT", String(Date.now()));
+    return ss; // healthy — no lock, no writes
+  }
+
+  // ---- Repair path (locked, idempotent) ----
   withLock_(function () {
     for (const name of Object.keys(HEADERS)) {
       const expected = HEADERS[name];
@@ -222,6 +288,13 @@ function setupSheets() {
         sheet = ss.insertSheet(name);
         sheet.appendRow(expected);
         sheet.setFrozenRows(1);
+        // Apply plain-text formats right away on the fresh sheet.
+        const textCols = TEXT_COLS[name];
+        if (textCols) {
+          for (const c of textCols) {
+            sheet.getRange(2, c, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat("@");
+          }
+        }
       } else {
         // Repair headers if the sheet exists but is empty or has fewer columns
         const lastCol = sheet.getLastColumn();
@@ -230,26 +303,42 @@ function setupSheets() {
           sheet.setFrozenRows(1);
         }
       }
-      // Enforce plain-text format on id-like columns (new and existing sheets).
-      const textCols = TEXT_COLS[name];
-      if (textCols) {
+    }
+
+    // Backfill of plain-text formats on pre-existing sheets (v2 adds the
+    // userId/createdBy columns so === lookups can't be broken by numeric coercion).
+    if (props.getProperty("TEXT_FORMATS_V2") !== "1") {
+      for (const name of Object.keys(HEADERS)) {
+        const sheet = ss.getSheetByName(name);
+        const textCols = TEXT_COLS[name];
+        if (!sheet || !textCols) continue;
         for (const c of textCols) {
           sheet.getRange(2, c, Math.max(sheet.getMaxRows() - 1, 1), 1).setNumberFormat("@");
         }
       }
+      props.setProperty("TEXT_FORMATS_V2", "1");
     }
 
-    // Seed default settings (idempotent)
+    // Seed settings (idempotent). The admin passcode is random — a fresh
+    // deployment must never accept a guessable default like "1234".
     const settings = ss.getSheetByName(SHEETS.SETTINGS);
     const existing = settings.getDataRange().getValues();
-    const keys = {};
-    for (let i = 1; i < existing.length; i++) keys[String(existing[i][0])] = true;
-    const missing = DEFAULT_SETTINGS.filter(r => !keys[r[0]]);
-    if (missing.length > 0) {
-      settings.getRange(settings.getLastRow() + 1, 1, missing.length, 2).setValues(missing);
+    let hasPasscode = false;
+    for (let i = 1; i < existing.length; i++) {
+      if (String(existing[i][0]) === "admin_passcode") hasPasscode = true;
+    }
+    if (!hasPasscode) {
+      const passcode = generatePasscode_();
+      // Stored hashed — anyone who can read the spreadsheet must not be
+      // able to read the admin passcode off it. The plaintext exists only
+      // in this execution (for setup()'s display) and in the execution log.
+      settings.appendRow(["admin_passcode", makePasswordRecord_(passcode)]);
+      seededAdminPasscode_ = passcode;
+      Logger.log("Generated admin passcode: " + passcode);
     }
   });
 
+  props.setProperty("SCHEMA_CHECKED_AT", String(Date.now()));
   return ss;
 }
 
@@ -266,8 +355,6 @@ function doGet(e) {
 
 // Main POST handler
 function doPost(e) {
-  const origin = e.parameter.origin || "*";
-
   try {
     setupSheets();
 
@@ -286,6 +373,9 @@ function doPost(e) {
       return sendResponse({ success: true, data });
     } else if (action === "register") {
       data = handleRegister(payload.email, payload.password, payload.town);
+      return sendResponse({ success: true, data });
+    } else if (action === "logout") {
+      data = handleLogout(payload.token);
       return sendResponse({ success: true, data });
     }
 
@@ -384,17 +474,68 @@ function sendResponse(responseObject) {
    Auth Logic
    ============================================================ */
 
+/** SHA-256 of "salt:password", hex encoded. */
+function passwordHash_(password, salt) {
+  const digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    salt + ":" + String(password),
+    Utilities.Charset.UTF_8
+  );
+  return digest.map(function (b) {
+    return ("0" + (b & 0xFF).toString(16)).slice(-2);
+  }).join("");
+}
+
+/** Stored format: "sha256:<salt>:<hash>". */
+function makePasswordRecord_(password) {
+  const salt = Utilities.getUuid().replace(/-/g, "");
+  return "sha256:" + salt + ":" + passwordHash_(password, salt);
+}
+
+/** Verifies a stored record. Legacy plaintext rows are upgraded on login. */
+function passwordMatches_(stored, password) {
+  const value = String(stored || "");
+  if (value.indexOf("sha256:") === 0) {
+    const parts = value.split(":");
+    if (parts.length !== 3) return false;
+    return passwordHash_(password, parts[1]) === parts[2];
+  }
+  // Pre-hash row from before this migration.
+  return value === String(password);
+}
+
+function isValidPasswordRecord_(stored) {
+  return String(stored || "").indexOf("sha256:") === 0;
+}
+
+function generatePasscode_() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    Utilities.getUuid(),
+    Utilities.Charset.UTF_8
+  );
+  let out = "";
+  for (let i = 0; i < 10; i++) out += chars.charAt(Math.abs(bytes[i]) % chars.length);
+  return out;
+}
+
 function handleRegister(fullName, password, town) {
   // Locked: the duplicate-name scan, the append, and the "first user becomes
   // admin" decision must be atomic — two simultaneous signups would otherwise
   // both pass the check and both append (and possibly both become admin).
+  const name = String(fullName || "").trim();
+  if (name.length < 2 || name.length > 40) throw new Error("Name must be 2–40 characters.");
+  const pass = String(password || "");
+  if (pass.length < 4 || pass.length > 100) throw new Error("Password must be 4–100 characters.");
+
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.USERS);
     const data = sheet.getDataRange().getValues();
 
     for (let i = 1; i < data.length; i++) {
-      if (data[i][1] && String(data[i][1]).toLowerCase() === String(fullName).toLowerCase()) {
+      if (data[i][1] && String(data[i][1]).trim().toLowerCase() === name.toLowerCase()) {
         throw new Error("Username already taken.");
       }
     }
@@ -403,13 +544,16 @@ function handleRegister(fullName, password, town) {
     const role = data.length === 1 ? "admin" : "user";
     const townsStr = JSON.stringify(town ? [town] : []);
 
-    sheet.appendRow([userId, fullName, password, role, new Date().toISOString(), townsStr]);
-    return generateSession(userId, fullName, role, townsStr);
+    sheet.appendRow([userId, name, makePasswordRecord_(pass), role, new Date().toISOString(), townsStr]);
+    return generateSession(userId, name, role, townsStr);
   });
 }
 
 function handleLogin(fullName, password) {
   // Locked: creates a session row (a write), so it takes the script lock.
+  const name = String(fullName || "").trim();
+  const pass = String(password || "");
+
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.USERS);
@@ -418,14 +562,18 @@ function handleLogin(fullName, password) {
     for (let i = 1; i < data.length; i++) {
       if (
         data[i][1] &&
-        String(data[i][1]).toLowerCase() === String(fullName).toLowerCase() &&
-        String(data[i][2]) === String(password)
+        String(data[i][1]).trim().toLowerCase() === name.toLowerCase() &&
+        passwordMatches_(data[i][2], pass)
       ) {
+        // Migrate legacy plaintext passwords the first time they are used.
+        if (!isValidPasswordRecord_(data[i][2])) {
+          sheet.getRange(i + 1, 3).setValue(makePasswordRecord_(pass));
+        }
         const townsStr = data[i][5] || '[]';
         let parsed = [];
         try { parsed = JSON.parse(townsStr); } catch (e) {}
         if (!Array.isArray(parsed)) parsed = [];
-        const session = generateSession(data[i][0], fullName, data[i][3], JSON.stringify(parsed));
+        const session = generateSession(data[i][0], data[i][1], data[i][3] || "user", JSON.stringify(parsed));
         session.avatarUrl = data[i][7] || "";
         return session;
       }
@@ -436,11 +584,22 @@ function handleLogin(fullName, password) {
 
 function generateSession(userId, fullName, role, townsStr) {
   // No lock here — callers (handleRegister / handleLogin) already hold it.
-  const token = generateId() + generateId();
+  // UUIDs are unpredictable: Math.random tokens could be guessed. The "t"
+  // prefix keeps Sheets from coercing an all-digit token into a number.
+  const token = "t" + Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.SESSIONS);
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 7);
+
+  // Opportunistic cleanup: otherwise one row per login is kept forever and
+  // every token validation has to scan an ever-growing Sessions sheet.
+  // Batched block deletes keep the lock hold short.
+  const now = Date.now();
+  deleteRowsWhere_(sheet, function (row) {
+    const exp = row[2] instanceof Date ? row[2].getTime() : new Date(row[2]).getTime();
+    return !exp || exp <= now;
+  });
 
   sheet.appendRow([token, userId, expiresAt.toISOString()]);
   let towns = [];
@@ -456,18 +615,15 @@ function addTownToUser(town, userId) {
     const sheet = ss.getSheetByName(SHEETS.USERS);
     const data = sheet.getDataRange().getValues();
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === userId) {
-        let towns = [];
-        try { towns = JSON.parse(data[i][5] || '[]'); } catch (e) {}
-        if (!towns.includes(town)) {
-          towns.push(town);
-          sheet.getRange(i + 1, 6).setValue(JSON.stringify(towns));
-        }
-        return { success: true, towns };
-      }
+    const i = findRowIndex_(data, 0, userId);
+    if (i === -1) throw new Error("User not found");
+    let towns = [];
+    try { towns = JSON.parse(data[i][5] || '[]'); } catch (e) {}
+    if (!towns.includes(town)) {
+      towns.push(town);
+      sheet.getRange(i + 1, 6).setValue(JSON.stringify(towns));
     }
-    throw new Error("User not found");
+    return { success: true, towns };
   });
 }
 
@@ -485,25 +641,46 @@ function validateToken(token) {
   return null;
 }
 
+/** Revokes a session server-side so a copied token stops working on logout. */
+function handleLogout(token) {
+  if (!token) return { success: true };
+  return withLock_(function () {
+    const sheet = getDb().getSheetByName(SHEETS.SESSIONS);
+    deleteRowsWhere_(sheet, function (row) { return row[0] === token; });
+    return { success: true };
+  }, 5000);
+}
+
 /* ============================================================
    Admin Logic
    ============================================================ */
 
 function verifyAdminPasscode(passcode, userId) {
+  // Rate-limit guesses: the passcode promotes the caller to admin, so an
+  // unthrottled endpoint would let anyone brute-force their way in.
+  const cache = CacheService.getScriptCache();
+  const attemptKey = "admin_try_" + userId;
+  const attempts = Number(cache.get(attemptKey) || 0);
+  if (attempts >= 5) {
+    throw new Error("Too many attempts — wait 10 minutes and try again.");
+  }
+
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.SETTINGS);
     const data = sheet.getDataRange().getValues();
-    let actualPasscode = "1234";
+    const passIdx = findRowIndex_(data, 0, "admin_passcode");
+    const stored = passIdx === -1 ? null : String(data[passIdx][1]);
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === "admin_passcode") {
-        actualPasscode = String(data[i][1]);
-        break;
+    // passwordMatches_ accepts the current "sha256:salt:hash" format and
+    // legacy plaintext rows from before this migration.
+    if (stored !== null && passwordMatches_(stored, String(passcode))) {
+      // Upgrade a legacy plaintext passcode to a salted hash on first use —
+      // same migration rule as legacy user passwords at login.
+      if (!isValidPasswordRecord_(stored)) {
+        sheet.getRange(passIdx + 1, 2).setValue(makePasswordRecord_(passcode));
       }
-    }
-
-    if (String(passcode) === actualPasscode) {
+      cache.remove(attemptKey);
       const usersSheet = ss.getSheetByName(SHEETS.USERS);
       const usersData = usersSheet.getDataRange().getValues();
       for (let i = 1; i < usersData.length; i++) {
@@ -514,6 +691,7 @@ function verifyAdminPasscode(passcode, userId) {
       }
       return { success: true };
     }
+    cache.put(attemptKey, String(attempts + 1), 600);
     throw new Error("Invalid passcode");
   });
 }
@@ -521,20 +699,22 @@ function verifyAdminPasscode(passcode, userId) {
 function updateAdminPasscode(newPasscode, userId) {
   if (getUserRole(userId) !== "admin")
     throw new Error("Only admins can change the passcode");
+  const pass = String(newPasscode || "").trim();
+  if (pass.length < 6) throw new Error("Passcode must be at least 6 characters.");
 
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.SETTINGS);
     const data = sheet.getDataRange().getValues();
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === "admin_passcode") {
-        sheet.getRange(i + 1, 2).setValue(newPasscode);
-        return { success: true };
-      }
+    // Stored hashed, same format as user passwords — never as plaintext.
+    const i = findRowIndex_(data, 0, "admin_passcode");
+    if (i !== -1) {
+      sheet.getRange(i + 1, 2).setValue(makePasswordRecord_(pass));
+      return { success: true };
     }
 
-    sheet.appendRow(["admin_passcode", newPasscode]);
+    sheet.appendRow(["admin_passcode", makePasswordRecord_(pass)]);
     return { success: true };
   });
 }
@@ -548,13 +728,10 @@ function updateUserRole(targetUserId, newRole, userId) {
     const sheet = ss.getSheetByName(SHEETS.USERS);
     const data = sheet.getDataRange().getValues();
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === targetUserId) {
-        sheet.getRange(i + 1, 4).setValue(newRole);
-        return { success: true };
-      }
-    }
-    throw new Error("User not found");
+    const i = findRowIndex_(data, 0, targetUserId);
+    if (i === -1) throw new Error("User not found");
+    sheet.getRange(i + 1, 4).setValue(newRole);
+    return { success: true };
   });
 }
 
@@ -596,18 +773,20 @@ function getEvents(town) {
 
   const events = [];
   for (let i = 1; i < eventsData.length; i++) {
-    if (eventsData[i][8] && String(eventsData[i][8]).toLowerCase() !== String(town).toLowerCase()) {
+    if (town && eventsData[i][8] && String(eventsData[i][8]).toLowerCase() !== String(town).toLowerCase()) {
       continue;
     }
     events.push({
       id: eventsData[i][0],
       title: eventsData[i][1],
-      date: eventsData[i][2],
+      // Sheets may hand back a Date for datetime-local strings. Normalize so
+      // the client always receives a predictable ISO string.
+      date: eventsData[i][2] instanceof Date ? eventsData[i][2].toISOString() : String(eventsData[i][2]),
       location: eventsData[i][3],
       description: eventsData[i][4],
       capacity: parseInt(eventsData[i][5], 10) || 0,
       createdBy: eventsData[i][6],
-      createdAt: eventsData[i][7],
+      createdAt: eventsData[i][7] instanceof Date ? eventsData[i][7].toISOString() : String(eventsData[i][7]),
       town: eventsData[i][8] || '',
       currentRegistrations: regCounts[eventsData[i][0]] || 0,
       attendees: regAttendees[eventsData[i][0]] || [],
@@ -616,31 +795,65 @@ function getEvents(town) {
   return events;
 }
 
+/** Deletes every data row matching predicate, in contiguous blocks.
+ *  Batched deletes keep lock holds short on large sheets. */
+function deleteRowsWhere_(sheet, predicate) {
+  if (!sheet) return 0;
+  const data = sheet.getDataRange().getValues();
+  let deleted = 0;
+  let runTop = -1;
+  for (let i = data.length - 1; i >= 1; i--) {
+    const hit = predicate(data[i]);
+    if (hit && runTop === -1) runTop = i;
+    if (!hit && runTop !== -1) {
+      sheet.deleteRows(i + 2, runTop - i);
+      deleted += runTop - i;
+      runTop = -1;
+    }
+  }
+  if (runTop !== -1) {
+    sheet.deleteRows(2, runTop);
+    deleted += runTop;
+  }
+  return deleted;
+}
+
 function addEvent(evtData, userId, town) {
-  if (getUserRole(userId) !== "admin")
-    throw new Error("Only admins can create events");
+  // Any signed-in member can organize and schedule events.
+  // Validation kept server-side: a bad row would poison the whole board.
+  if (!evtData) throw new Error("Event details are missing.");
+  const title = String(evtData.title || "").trim().slice(0, 80);
+  if (!title) throw new Error("Event needs a title.");
+  const date = String(evtData.date || "").trim();
+  if (!date || isNaN(new Date(date).getTime())) throw new Error("Event needs a valid date.");
+  const capacity = Math.max(0, parseInt(evtData.capacity, 10) || 0);
+  const location = String(evtData.location || "").trim().slice(0, 100);
+  const description = String(evtData.description || "").trim().slice(0, 400);
 
   return withLock_(function () {
     const ss = getDb();
     const newId = generateId();
     ss.getSheetByName(SHEETS.EVENTS).appendRow([
       newId,
-      evtData.title,
-      evtData.date,
-      evtData.location,
-      evtData.description,
-      evtData.capacity,
+      title,
+      date,
+      location,
+      description,
+      capacity,
       userId,
       new Date().toISOString(),
-      town
+      town || ""
     ]);
     return { id: newId };
   });
 }
 
 function deleteEvent(eventId, userId) {
-  if (getUserRole(userId) !== "admin")
-    throw new Error("Only admins can delete events");
+  if (!eventId) throw new Error("Event not found");
+
+  // Resolve the role before taking the lock so the critical section only
+  // covers the events/registrations writes.
+  const isAdmin = getUserRole(userId) === "admin";
 
   return withLock_(function () {
     const ss = getDb();
@@ -648,13 +861,16 @@ function deleteEvent(eventId, userId) {
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
       if (data[i][0] === eventId) {
-        sheet.deleteRow(i + 1);
-        // Clean up stale registrations for the deleted event
-        const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
-        const regData = regSheet.getDataRange().getValues();
-        for (let r = regData.length - 1; r >= 1; r--) {
-          if (regData[r][1] === eventId) regSheet.deleteRow(r + 1);
+        // The organizer (creator) or an admin can delete an event.
+        const isCreator = data[i][6] === userId;
+        if (!isCreator && !isAdmin) {
+          throw new Error("Only the organizer or an admin can delete this event.");
         }
+        sheet.deleteRow(i + 1);
+        // Clean up stale registrations for the deleted event (batched).
+        deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) {
+          return row[1] === eventId;
+        });
         return { success: true };
       }
     }
@@ -709,26 +925,35 @@ function getMembers(town) {
   for (let i = 1; i < data.length; i++) {
     let townsObj = [];
     try { townsObj = JSON.parse(data[i][5] || '[]'); } catch (e) {}
+    // Members with no towns yet stay visible everywhere; members with towns
+    // only appear in towns they belong to. (Stored "[]" is a truthy string,
+    // so a second guard here would wrongly hide them from every town.)
     if (town && !townsObj.includes(town) && townsObj.length > 0) continue;
-    if (town && !townsObj.includes(town) && data[i][5]) continue;
     members.push({ id: data[i][0], fullName: data[i][1], role: data[i][3], towns: townsObj, lastSeen: data[i][6], avatarUrl: data[i][7] || "" });
   }
   return members;
 }
 
 function updateProfile(userId, fullName) {
+  const name = String(fullName || "").trim();
+  if (name.length < 2 || name.length > 40) throw new Error("Name must be 2–40 characters.");
+
   return withLock_(function () {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.USERS);
     const data = sheet.getDataRange().getValues();
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === userId) {
-        sheet.getRange(i + 1, 2).setValue(fullName);
-        return { success: true, fullName };
+    const i = findRowIndex_(data, 0, userId);
+    if (i === -1) throw new Error("User not found");
+    // Match registration's uniqueness rule — login and attendee lists
+    // assume names identify a member.
+    for (let j = 1; j < data.length; j++) {
+      if (j !== i && data[j][1] && String(data[j][1]).trim().toLowerCase() === name.toLowerCase()) {
+        throw new Error("Username already taken.");
       }
     }
-    throw new Error("User not found");
+    sheet.getRange(i + 1, 2).setValue(name);
+    return { success: true, fullName: name };
   });
 }
 
@@ -737,79 +962,76 @@ function updateProfile(userId, fullName) {
  * and every message they sent or received.
  */
 function deleteAccount(userId) {
-  return withLock_(function () {
+  const result = withLock_(function () {
     const ss = getDb();
 
-    // Users sheet: find and delete the member row.
+    // Users sheet: find the member (and their avatar) first.
     const usersSheet = ss.getSheetByName(SHEETS.USERS);
     const usersData = usersSheet.getDataRange().getValues();
-    let found = false;
-    for (let i = usersData.length - 1; i >= 1; i--) {
-      if (usersData[i][0] === userId) {
-        usersSheet.deleteRow(i + 1);
-        found = true;
-      }
-    }
-    if (!found) throw new Error("User not found");
+    const userRow = findRowIndex_(usersData, 0, userId);
+    if (userRow === -1) throw new Error("User not found");
+    const avatarUrl = usersData[userRow][7] || "";
 
-    // Sessions: invalidate every token for this user.
-    const sessionsSheet = ss.getSheetByName(SHEETS.SESSIONS);
-    const sessionsData = sessionsSheet.getDataRange().getValues();
-    for (let i = sessionsData.length - 1; i >= 1; i--) {
-      if (sessionsData[i][1] === userId) sessionsSheet.deleteRow(i + 1);
-    }
-
-    // Registrations: remove their sign-ups so capacity counts stay truthful.
-    const regSheet = ss.getSheetByName(SHEETS.REGISTRATIONS);
-    const regData = regSheet.getDataRange().getValues();
-    for (let i = regData.length - 1; i >= 1; i--) {
-      if (regData[i][2] === userId) regSheet.deleteRow(i + 1);
-    }
-
-    // Group messages.
+    // Delete in contiguous blocks instead of row-by-row — every deleteRow
+    // call is a separate Sheets write while the script lock is held.
+    deleteRowsWhere_(usersSheet, function (row) { return row[0] === userId; });
+    deleteRowsWhere_(ss.getSheetByName(SHEETS.SESSIONS), function (row) { return row[1] === userId; });
+    deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) { return row[2] === userId; });
     const messagesSheet = ss.getSheetByName(SHEETS.MESSAGES);
     if (messagesSheet) {
-      const msgData = messagesSheet.getDataRange().getValues();
-      for (let i = msgData.length - 1; i >= 1; i--) {
-        if (msgData[i][1] === userId) messagesSheet.deleteRow(i + 1);
-      }
+      deleteRowsWhere_(messagesSheet, function (row) { return row[1] === userId; });
     }
-
-    // Direct messages, both directions.
     const dmSheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
     if (dmSheet) {
-      const dmData = dmSheet.getDataRange().getValues();
-      for (let i = dmData.length - 1; i >= 1; i--) {
-        if (dmData[i][1] === userId || dmData[i][2] === userId) dmSheet.deleteRow(i + 1);
-      }
+      deleteRowsWhere_(dmSheet, function (row) { return row[1] === userId || row[2] === userId; });
+    }
+    const soccerSheet = ss.getSheetByName(SHEETS.SOCCER_LOGS);
+    if (soccerSheet) {
+      deleteRowsWhere_(soccerSheet, function (row) { return row[0] === userId; });
     }
 
-    return { success: true };
+    return { avatarUrl: avatarUrl };
   }, 10000);
+
+  // Generated avatar file (best effort). Drive calls happen AFTER the lock:
+  // network work must never extend the critical section.
+  if (result.avatarUrl) {
+    try {
+      const fileId = extractDriveFileId_(result.avatarUrl);
+      if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
+    } catch (e) { /* file already gone — fine */ }
+  }
+
+  return { success: true };
 }
 
-function updateHeartbeat(userId) {
-  return withLock_(function () {
-    const ss = getDb();
-    const sheet = ss.getSheetByName(SHEETS.USERS);
-    const data = sheet.getDataRange().getValues();
+/** Only write lastSeen when it is older than this (ms). */
+const HEARTBEAT_MIN_INTERVAL_MS = 5 * 60 * 1000;
 
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === userId) {
-        sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
-        return { success: true };
-      }
-    }
-    return { success: false };
-  });
+function updateHeartbeat(userId) {
+  // Read first WITHOUT the lock: an up-to-date heartbeat is a no-op, so the
+  // app's 15-second poll does not queue a script-lock write each time.
+  const ss = getDb();
+  const sheet = ss.getSheetByName(SHEETS.USERS);
+  const data = sheet.getDataRange().getValues();
+
+  const i = findRowIndex_(data, 0, userId);
+  if (i === -1) return { success: false };
+  const lastMs = data[i][6] ? new Date(data[i][6]).getTime() : 0;
+  if (lastMs && (Date.now() - lastMs) < HEARTBEAT_MIN_INTERVAL_MS) {
+    return { success: true, skipped: true };
+  }
+
+  return withLock_(function () {
+    sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
+    return { success: true };
+  }, 5000);
 }
 
 function getUserRole(userId) {
   const data = getDb().getSheetByName(SHEETS.USERS).getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) return data[i][3];
-  }
-  return "user";
+  const roleRow = findRowIndex_(data, 0, userId);
+  return roleRow === -1 ? "user" : data[roleRow][3];
 }
 
 /* ============================================================
@@ -894,7 +1116,14 @@ function generateAvatar(payload, userId) {
   if (!bytes) throw new Error("Avatar service didn't return an image. Try again.");
 
   const fileUrl = storeAvatarFile_(userId, bytes);
-  saveAvatarUrl_(userId, fileUrl);
+  const previousUrl = saveAvatarUrl_(userId, fileUrl);
+  // Drop the previous avatar file so retries/regenerations don't orphan it.
+  if (previousUrl && previousUrl !== fileUrl) {
+    try {
+      const oldFileId = extractDriveFileId_(previousUrl);
+      if (oldFileId) DriveApp.getFileById(oldFileId).setTrashed(true);
+    } catch (e) { /* file already gone — fine */ }
+  }
   return { url: fileUrl, style: styleKey };
 }
 
@@ -940,14 +1169,11 @@ function saveAvatarUrl_(userId, url) {
     const ss = getDb();
     const sheet = ss.getSheetByName(SHEETS.USERS);
     const data = sheet.getDataRange().getValues();
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === userId) {
-        const previous = data[i][7] || "";
-        sheet.getRange(i + 1, 8).setValue(url);
-        return previous;
-      }
-    }
-    throw new Error("User not found");
+    const i = findRowIndex_(data, 0, userId);
+    if (i === -1) throw new Error("User not found");
+    const previous = data[i][7] || "";
+    sheet.getRange(i + 1, 8).setValue(url);
+    return previous;
   });
 }
 
@@ -969,15 +1195,16 @@ function getMessages(town) {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return [];
 
-  // Return last 100 messages for performance
-  const startRow = Math.max(2, lastRow - 99);
-  const numRows = lastRow - startRow + 1;
-  const data = sheet.getRange(startRow, 1, numRows, 6).getValues();
+  // Scan BACKWARD until we collect 100 messages for this town. Taking the
+  // last 100 rows globally let one busy town hide another town's chat.
+  // 2000 rows is a safety cap for very large sheets.
+  const maxScan = 2000;
+  const startRow = Math.max(2, lastRow - maxScan + 1);
+  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
 
   const messages = [];
-
-  for (let i = 0; i < data.length; i++) {
-    if (data[i][5] && String(data[i][5]).toLowerCase() !== String(town).toLowerCase()) {
+  for (let i = data.length - 1; i >= 0 && messages.length < 100; i--) {
+    if (town && data[i][5] && String(data[i][5]).toLowerCase() !== String(town).toLowerCase()) {
       continue;
     }
     messages.push({
@@ -992,33 +1219,36 @@ function getMessages(town) {
       town: data[i][5] || ''
     });
   }
-  return messages;
+  return messages.reverse();
 }
 
 function sendMessage(text, userId, fullName, town) {
+  const message = String(text || "").trim().slice(0, 1000);
+  if (!message) throw new Error("Message can't be empty.");
+
   return withLock_(function () {
     const ss = getDb();
-    let sheet = ss.getSheetByName(SHEETS.MESSAGES);
-    if (!sheet) {
-      sheet = ss.insertSheet(SHEETS.MESSAGES);
-      sheet.appendRow(HEADERS[SHEETS.MESSAGES]);
-      sheet.setFrozenRows(1);
+    const sheet = getOrCreateSheet_(ss, SHEETS.MESSAGES);
+
+    // Never trust the client-supplied display name — look the real one up.
+    let name = String(fullName || "Member");
+    const usersData = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
+    for (let i = 1; i < usersData.length; i++) {
+      if (usersData[i][0] === userId) {
+        name = usersData[i][1];
+        break;
+      }
     }
 
     const newId = generateId();
-    sheet.appendRow([newId, userId, fullName, text, new Date().toISOString(), town]);
+    sheet.appendRow([newId, userId, name, message, new Date().toISOString(), town]);
     return { id: newId };
   }, 5000);
 }
 
 function getDirectMessages(userId1, userId2) {
   const ss = getDb();
-  let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-    sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
-    sheet.setFrozenRows(1);
-  }
+  const sheet = getOrCreateSheet_(ss, SHEETS.DIRECT_MESSAGES);
 
   const data = sheet.getDataRange().getValues();
   const messages = [];
@@ -1041,12 +1271,7 @@ function getDirectMessages(userId1, userId2) {
 
 function getAllDirectMessages(userId) {
   const ss = getDb();
-  let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-    sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
-    sheet.setFrozenRows(1);
-  }
+  const sheet = getOrCreateSheet_(ss, SHEETS.DIRECT_MESSAGES);
 
   const data = sheet.getDataRange().getValues();
   const messages = [];
@@ -1068,7 +1293,13 @@ function getAllDirectMessages(userId) {
 }
 
 function pollData(userId, town) {
-  updateHeartbeat(userId);
+  // Heartbeat is best-effort: a busy database must never fail the poll that
+  // renders the entire app (events, chat, members).
+  try {
+    updateHeartbeat(userId);
+  } catch (e) {
+    // Ignore — stale presence is harmless; a failed poll is not.
+  }
   return {
     events: getEvents(town),
     messages: getMessages(town),
@@ -1078,23 +1309,25 @@ function pollData(userId, town) {
 }
 
 function sendDirectMessage(userId, targetUserId, text) {
+  const message = String(text || "").trim().slice(0, 1000);
+  if (!message) throw new Error("Message can't be empty.");
+  if (!targetUserId) throw new Error("Recipient is missing.");
+
   return withLock_(function () {
     const ss = getDb();
-    let sheet = ss.getSheetByName(SHEETS.DIRECT_MESSAGES);
-    if (!sheet) {
-      sheet = ss.insertSheet(SHEETS.DIRECT_MESSAGES);
-      sheet.appendRow(HEADERS[SHEETS.DIRECT_MESSAGES]);
-      sheet.setFrozenRows(1);
-    }
+    const sheet = getOrCreateSheet_(ss, SHEETS.DIRECT_MESSAGES);
 
     const newId = generateId();
-    sheet.appendRow([newId, userId, targetUserId, text, new Date().toISOString()]);
+    sheet.appendRow([newId, userId, targetUserId, message, new Date().toISOString()]);
     return { id: newId };
   }, 5000);
 }
 
 function generateId() {
-  return Math.random().toString(36).slice(2, 11);
+  // UUID-based ids are unpredictable and collision-resistant; Math.random
+  // ids were guessable and made session tokens weak. The "id" prefix keeps
+  // Sheets from ever coercing an all-digit id into a number.
+  return "id" + Utilities.getUuid().replace(/-/g, "").slice(0, 16);
 }
 
 /* ============================================================
@@ -1105,13 +1338,12 @@ function generateId() {
 function getSoccerData(userId) {
   const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
   const data = sheet.getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    if (data[i][0] === userId) {
-      try {
-        return JSON.parse(data[i][1]);
-      } catch (e) {
-        return { logs: {}, records: { jugglePb: 0, wallPb: null } };
-      }
+  const i = findRowIndex_(data, 0, userId);
+  if (i !== -1) {
+    try {
+      return JSON.parse(data[i][1]);
+    } catch (e) {
+      // Corrupt blob — fall through to the empty default below.
     }
   }
   return { logs: {}, records: { jugglePb: 0, wallPb: null } };
@@ -1125,12 +1357,13 @@ function saveSoccerData(userId, blob) {
     const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
     const data = sheet.getDataRange().getValues();
     const json = JSON.stringify(blob);
-    for (let i = 1; i < data.length; i++) {
-      if (data[i][0] === userId) {
-        sheet.getRange(i + 1, 2).setValue(json);
-        sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
-        return { saved: true };
-      }
+    // Sheets cells cap at 50k characters; fail early with a clear message.
+    if (json.length > 45000) throw new Error("Soccer data is too large to save.");
+    const i = findRowIndex_(data, 0, userId);
+    if (i !== -1) {
+      sheet.getRange(i + 1, 2).setValue(json);
+      sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
+      return { saved: true };
     }
     sheet.appendRow([userId, json, new Date().toISOString()]);
     return { saved: true };

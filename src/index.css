@@ -23,6 +23,7 @@
   --color-brand-50: #FFF7ED;
   --color-brand-100: #FFEDD5;
   --color-brand-300: #FDBA74;
+  --color-brand-400: #FB923C;
   --color-brand-500: #F97316;
   --color-brand-600: #EA580C;
   --color-brand-700: #C2410C;
@@ -332,6 +333,7 @@
   animation: shake-x 300ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 .animate-delay-100 { animation-delay: 100ms; }
+.animate-delay-150 { animation-delay: 150ms; }
 .animate-delay-200 { animation-delay: 200ms; }
 .animate-delay-300 { animation-delay: 300ms; }
 .animate-delay-400 { animation-delay: 400ms; }

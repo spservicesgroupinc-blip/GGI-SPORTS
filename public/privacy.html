@@ -18,25 +18,26 @@
 
 <h2>What we collect</h2>
 <ul>
-  <li><strong>Account details:</strong> the full name you register with and a password. Your name is visible to other members of your town (for example, on event attendee lists and messages).</li>
+  <li><strong>Account details:</strong> the full name you register with and a password (stored as a salted hash, never as plain text). Your name is visible to other members of your town (for example, on event attendee lists and messages).</li>
   <li><strong>Town membership:</strong> which club towns you have joined (Huntertown, Auburn, Garrett, Fort Wayne).</li>
   <li><strong>Event activity:</strong> events you create or register for.</li>
   <li><strong>Messages:</strong> group chat messages and direct messages you send.</li>
+  <li><strong>Avatars (optional):</strong> if you use the Avatar Studio, the photo you choose is sent to OpenRouter's AI image service to generate a cartoon avatar. The generated avatar is saved to the Club's Google Drive and shown in the app; the original photo is not stored by the Club.</li>
   <li><strong>Technical data:</strong> a session token that keeps you signed in, and basic "last seen" presence information.</li>
 </ul>
 
 <h2>Where your data lives</h2>
-<p>All data is stored in a private Google Sheets database operated by the Club through a Google Apps Script service, hosted by Google. Data is used only to run the app's features (events, registration, messaging).</p>
+<p>Account, event, and message data is stored in a private Google Sheets database operated by the Club through a Google Apps Script service, hosted by Google. Generated avatars are stored in a private Google Drive folder owned by the Club and shared by unguessable link so they can display in the app. Data is used only to run the app's features (events, registration, messaging, and optional avatars).</p>
 
 <h2>What we do not do</h2>
 <ul>
   <li>We do not sell your data.</li>
   <li>We do not use advertising or third-party tracking.</li>
-  <li>We do not collect children's data beyond the name a member chooses to register with.</li>
+  <li>We do not collect children's data beyond the account name and optional avatar a member chooses to provide.</li>
 </ul>
 
 <h2>Your choices and deletion</h2>
-<p>You can change your display name in the Profile screen at any time. You can request deletion of your account and associated data (profile, registrations, and messages) from the Profile screen, or by contacting the Club owners listed below. Deletion removes your account records from our database.</p>
+<p>You can change your display name in the Profile screen at any time. You can request deletion of your account and associated data (profile, registrations, messages, and any generated avatar) from the Profile screen, or by contacting the Club owners listed below. Deletion removes your account records from our database and deletes your stored avatar file.</p>
 
 <h2>Parents & guardians</h2>
 <p>This app is intended for use by club members and their families. If you are a parent or guardian and want your child's information removed, contact us and we will delete it promptly.</p>
