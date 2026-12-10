@@ -11,6 +11,10 @@
  *      Execute as: Me        Who has access: Anyone
  * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
  *    into the frontend .env.local as NEXT_PUBLIC_GAS_WEB_APP_URL.
+ * 6. AVATAR BUILDER (optional): Project Settings → Script Properties →
+ *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-…).
+ *    Without it, everything else works; Profile → Avatar Studio will
+ *    show a friendly "not configured" message instead.
  *
  * The app self-heals on first request too: every doPost calls setupSheets(),
  * so missing tabs/rows are created automatically at runtime.
@@ -23,17 +27,19 @@ const SHEETS = {
   SESSIONS: "Sessions",
   SETTINGS: "Settings",
   MESSAGES: "Messages",
-  DIRECT_MESSAGES: "DirectMessages"
+  DIRECT_MESSAGES: "DirectMessages",
+  SOCCER_LOGS: "SoccerLogs"
 };
 
 const HEADERS = {
-  [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"],
+  [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen", "avatarUrl"],
   [SHEETS.EVENTS]: ["id", "title", "date", "location", "description", "capacity", "createdBy", "createdAt", "town"],
   [SHEETS.REGISTRATIONS]: ["id", "eventId", "userId", "timestamp"],
   [SHEETS.SESSIONS]: ["token", "userId", "expiresAt"],
   [SHEETS.SETTINGS]: ["key", "value"],
   [SHEETS.MESSAGES]: ["id", "userId", "fullName", "text", "timestamp", "town"],
-  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"]
+  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"],
+  [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
 const DEFAULT_SETTINGS = [
@@ -99,6 +105,9 @@ function diagnose() {
   const settings = ss.getSheetByName(SHEETS.SETTINGS).getDataRange().getValues();
   if (!settings.some(r => r[0] === "admin_passcode")) {
     problems.push("Settings: admin_passcode missing (will be recreated on next request)");
+  }
+  if (!PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY")) {
+    problems.push("Avatar builder: OPENROUTER_API_KEY Script Property is missing. Set it in Project Settings → Script Properties.");
   }
   const message = problems.length === 0
     ? "All good — every sheet and header checks out."
@@ -269,6 +278,12 @@ function doPost(e) {
       case "deleteAccount":
         data = deleteAccount(userId);
         break;
+      case "generateAvatar":
+        data = generateAvatar(payload, userId);
+        break;
+      case "resetAvatar":
+        data = resetAvatar(userId);
+        break;
       case "heartbeat":
         data = updateHeartbeat(userId);
         break;
@@ -283,6 +298,12 @@ function doPost(e) {
         break;
       case "pollData":
         data = pollData(userId, town);
+        break;
+      case "getSoccerData":
+        data = getSoccerData(userId);
+        break;
+      case "saveSoccerData":
+        data = saveSoccerData(userId, payload.blob);
         break;
       default:
         throw new Error("Unknown action: " + action);
@@ -338,7 +359,9 @@ function handleLogin(fullName, password) {
       let parsed = [];
       try { parsed = JSON.parse(townsStr); } catch (e) {}
       if (!Array.isArray(parsed)) parsed = [];
-      return generateSession(data[i][0], fullName, data[i][3], JSON.stringify(parsed));
+      const session = generateSession(data[i][0], fullName, data[i][3], JSON.stringify(parsed));
+      session.avatarUrl = data[i][7] || "";
+      return session;
     }
   }
   throw new Error("Invalid username or password");
@@ -613,7 +636,7 @@ function getMembers(town) {
     try { townsObj = JSON.parse(data[i][5] || '[]'); } catch (e) {}
     if (town && !townsObj.includes(town) && townsObj.length > 0) continue;
     if (town && !townsObj.includes(town) && data[i][5]) continue;
-    members.push({ id: data[i][0], fullName: data[i][1], role: data[i][3], towns: townsObj, lastSeen: data[i][6] });
+    members.push({ id: data[i][0], fullName: data[i][1], role: data[i][3], towns: townsObj, lastSeen: data[i][6], avatarUrl: data[i][7] || "" });
   }
   return members;
 }
@@ -714,6 +737,147 @@ function getUserRole(userId) {
     if (data[i][0] === userId) return data[i][3];
   }
   return "user";
+}
+
+/* ============================================================
+   Avatar Builder — photo → kid-friendly avatar via OpenRouter
+   ============================================================
+   One-time setup (admin): Project Settings → Script Properties →
+   add OPENROUTER_API_KEY with an OpenRouter API key.
+   Generated PNGs are stored in a "GGI Avatars" Drive folder and
+   shared "anyone with the link", and the URL is saved on the
+   user's row in the Users sheet (column H: avatarUrl).
+   ============================================================ */
+
+const AVATAR_FOLDER_NAME = "GGI Avatars";
+const AVATAR_MODEL = "google/gemini-2.5-flash-image";
+
+// Style presets — the fun menu kids pick from.
+const AVATAR_STYLES = {
+  superhero: "Transform the person in this photo into a heroic comic-book superhero character for a youth sports club app. Same face and hairstyle as the photo, wearing a bold orange and navy superhero costume with a sports theme, dynamic confident pose, comic-book shading, vibrant colors, simple solid background. Kid-friendly, wholesome, energetic. Square avatar.",
+  cartoon: "Transform the person in this photo into a cute 3D animated movie character (Pixar-style) for a youth sports club app. Same face, hairstyle and skin tone as the photo, big friendly eyes, wearing a sports jersey, cheerful smile, soft studio lighting, simple colorful background. Kid-friendly and wholesome. Square avatar.",
+  pixel: "Transform the person in this photo into a retro 8-bit pixel-art character for a youth sports club app. Same hairstyle, hair color and skin tone as the photo, wearing a sports jersey, chunky pixels, limited bright palette, video-game avatar style, simple background. Square avatar.",
+  sticker: "Transform the person in this photo into a die-cut sticker illustration for a youth sports club app. Same face and hairstyle as the photo, head and shoulders, big happy expression, thick white sticker outline, bold flat colors, glossy highlights, wearing sporty gear, plain light background. Kid-friendly. Square avatar.",
+  anime: "Transform the person in this photo into a shonen anime character for a youth sports club app. Same face, hairstyle and hair color as the photo, determined happy expression, wearing a sports uniform, clean anime line art, cel shading, dynamic accent background. Kid-friendly and wholesome. Square avatar.",
+  card: "Transform the person in this photo into a collectible sports trading-card portrait for a youth sports club app. Same face and hairstyle as the photo, confident athlete pose wearing a jersey, dramatic stadium lighting, orange and navy card frame design, action lines. Kid-friendly. Square avatar."
+};
+
+/**
+ * Generates an avatar from the user's uploaded photo and saves it.
+ * payload: { image: dataURL or bare base64, mimeType, style }
+ */
+function generateAvatar(payload, userId) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY");
+  if (!apiKey) {
+    throw new Error("Avatar builder isn't configured yet. Ask the club admin to add an OPENROUTER_API_KEY in the Apps Script settings.");
+  }
+
+  const dataUrl = normalizeImageDataUrl_(payload.image, payload.mimeType);
+  const styleKey = String(payload.style || "cartoon");
+  const prompt = AVATAR_STYLES[styleKey] || AVATAR_STYLES.cartoon;
+
+  // Never let one photo-orientation mistake break the payload ( UrlFetchApp limits )
+  if (dataUrl.length > 4500000) { // ~3.3 MB image
+    throw new Error("That photo is too large. Try a smaller one.");
+  }
+
+  const response = UrlFetchApp.fetch("https://openrouter.ai/api/v1/images", {
+    method: "post",
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + apiKey },
+    payload: JSON.stringify({
+      model: AVATAR_MODEL,
+      prompt: prompt,
+      aspect_ratio: "1:1",
+      n: 1,
+      response_format: "b64_json",
+      input_references: [
+        { type: "image_url", image_url: { url: dataUrl } }
+      ]
+    }),
+    muteHttpExceptions: true
+  });
+
+  const code = response.getResponseCode();
+  const bodyText = response.getContentText();
+  let body;
+  try { body = JSON.parse(bodyText); } catch (e) {
+    throw new Error("Avatar service returned an unreadable response (HTTP " + code + "). Try again.");
+  }
+  if (code !== 200) {
+    const detail = body && body.error && body.error.message ? body.error.message : "";
+    throw new Error("Avatar generation failed (" + code + "). " + String(detail).slice(0, 140));
+  }
+
+  // The API returns inline bytes; fall back to fetching the signed URL server-side
+  // (URLs expire in 24h, so we must capture the actual bytes).
+  let bytes = null;
+  const item = body.data && body.data[0] ? body.data[0] : null;
+  if (item && item.b64_json) {
+    bytes = Utilities.newBlob(Utilities.base64Decode(item.b64_json), "image/png", "avatar.png");
+  } else if (item && item.url) {
+    bytes = UrlFetchApp.fetch(item.url).getBlob().setName("avatar.png");
+  }
+  if (!bytes) throw new Error("Avatar service didn't return an image. Try again.");
+
+  const fileUrl = storeAvatarFile_(userId, bytes);
+  saveAvatarUrl_(userId, fileUrl);
+  return { url: fileUrl, style: styleKey };
+}
+
+/** Clears the member's avatar (optionally deleting the stored file). */
+function resetAvatar(userId) {
+  const oldUrl = saveAvatarUrl_(userId, "");
+  if (oldUrl) {
+    try {
+      const fileId = extractDriveFileId_(oldUrl);
+      if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
+    } catch (e) { /* file already gone — fine */ }
+  }
+  return { success: true };
+}
+
+/* ---------- Avatar helpers ---------- */
+
+/** Accepts a data URL or bare base64 and returns a strict data URL. */
+function normalizeImageDataUrl_(image, mimeType) {
+  const s = String(image || "");
+  if (s.startsWith("data:")) return s;
+  const mt = /^(image\/(png|jpeg|jpg|webp))$/i.test(String(mimeType || "")) ? String(mimeType) : "image/jpeg";
+  return "data:" + mt + ";base64," + s;
+}
+
+/** Saves the PNG in the club's Drive and returns a link-style URL. */
+function storeAvatarFile_(userId, blob) {
+  const ss = getDb();
+  const it = DriveApp.getFoldersByName(AVATAR_FOLDER_NAME);
+  const folder = it.hasNext() ? it.next() : DriveApp.createFolder(AVATAR_FOLDER_NAME);
+
+  const file = folder.createFile(blob.setName("avatar-" + userId + "-" + Date.now() + ".png"));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  // thumbnail endpoint renders inline in <img> without auth once shared by link
+  return "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w512";
+}
+
+/** Writes the URL into the Users sheet (column H) and returns the previous one. */
+function saveAvatarUrl_(userId, url) {
+  const ss = getDb();
+  const sheet = ss.getSheetByName(SHEETS.USERS);
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      const previous = data[i][7] || "";
+      sheet.getRange(i + 1, 8).setValue(url);
+      return previous;
+    }
+  }
+  throw new Error("User not found");
+}
+
+/** Pulls the Drive file id back out of a thumbnail URL. */
+function extractDriveFileId_(url) {
+  const m = String(url).match(/[?&]id=([A-Za-z0-9_-]+)/);
+  return m ? m[1] : null;
 }
 
 /* ============================================================
@@ -866,4 +1030,40 @@ function sendDirectMessage(userId, targetUserId, text) {
 
 function generateId() {
   return Math.random().toString(36).substr(2, 9);
+}
+
+/* ============================================================
+   Soccer Habit Tracker � per-user blob storage (one row per user)
+   The blob holds { logs: { 'YYYY-MM-DD': [habitIds] }, records: {...} }
+   ============================================================ */
+
+function getSoccerData(userId) {
+  const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      try {
+        return JSON.parse(data[i][1]);
+      } catch (e) {
+        return { logs: {}, records: { jugglePb: 0, wallPb: null } };
+      }
+    }
+  }
+  return { logs: {}, records: { jugglePb: 0, wallPb: null } };
+}
+
+function saveSoccerData(userId, blob) {
+  if (!blob || typeof blob !== "object") throw new Error("Invalid soccer data blob.");
+  const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
+  const data = sheet.getDataRange().getValues();
+  const json = JSON.stringify(blob);
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      sheet.getRange(i + 1, 2).setValue(json);
+      sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
+      return { saved: true };
+    }
+  }
+  sheet.appendRow([userId, json, new Date().toISOString()]);
+  return { saved: true };
 }

@@ -27,7 +27,8 @@ const SHEETS = {
   SESSIONS: "Sessions",
   SETTINGS: "Settings",
   MESSAGES: "Messages",
-  DIRECT_MESSAGES: "DirectMessages"
+  DIRECT_MESSAGES: "DirectMessages",
+  SOCCER_LOGS: "SoccerLogs"
 };
 
 const HEADERS = {
@@ -37,7 +38,8 @@ const HEADERS = {
   [SHEETS.SESSIONS]: ["token", "userId", "expiresAt"],
   [SHEETS.SETTINGS]: ["key", "value"],
   [SHEETS.MESSAGES]: ["id", "userId", "fullName", "text", "timestamp", "town"],
-  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"]
+  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"],
+  [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
 const DEFAULT_SETTINGS = [
@@ -296,6 +298,12 @@ function doPost(e) {
         break;
       case "pollData":
         data = pollData(userId, town);
+        break;
+      case "getSoccerData":
+        data = getSoccerData(userId);
+        break;
+      case "saveSoccerData":
+        data = saveSoccerData(userId, payload.blob);
         break;
       default:
         throw new Error("Unknown action: " + action);
@@ -1022,4 +1030,40 @@ function sendDirectMessage(userId, targetUserId, text) {
 
 function generateId() {
   return Math.random().toString(36).substr(2, 9);
+}
+
+/* ============================================================
+   Soccer Habit Tracker — per-user blob storage (one row per user)
+   The blob holds { logs: { 'YYYY-MM-DD': [habitIds] }, records: {...} }
+   ============================================================ */
+
+function getSoccerData(userId) {
+  const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      try {
+        return JSON.parse(data[i][1]);
+      } catch (e) {
+        return { logs: {}, records: { jugglePb: 0, wallPb: null } };
+      }
+    }
+  }
+  return { logs: {}, records: { jugglePb: 0, wallPb: null } };
+}
+
+function saveSoccerData(userId, blob) {
+  if (!blob || typeof blob !== "object") throw new Error("Invalid soccer data blob.");
+  const sheet = getDb().getSheetByName(SHEETS.SOCCER_LOGS);
+  const data = sheet.getDataRange().getValues();
+  const json = JSON.stringify(blob);
+  for (let i = 1; i < data.length; i++) {
+    if (data[i][0] === userId) {
+      sheet.getRange(i + 1, 2).setValue(json);
+      sheet.getRange(i + 1, 3).setValue(new Date().toISOString());
+      return { saved: true };
+    }
+  }
+  sheet.appendRow([userId, json, new Date().toISOString()]);
+  return { saved: true };
 }

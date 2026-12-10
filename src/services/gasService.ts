@@ -161,16 +161,22 @@ export const gasAuth = {
   isAuthenticated: () => sessionToken !== null,
 };
 
-export async function fetchFromGas(action: string, payload: any = {}) {
+export async function fetchFromGas(action: string, payload: any = {}, opts: { silent?: boolean } = {}) {
   const token = gasAuth.getToken();
   if (!token) {
+    if (opts.silent) return null;
     throw new Error('unauthorized');
   }
 
-  return await callGas({
-    action,
-    token,
-    town: activeTown,
-    ...payload,
-  });
+  try {
+    return await callGas({
+      action,
+      token,
+      town: activeTown,
+      ...payload,
+    });
+  } catch (error) {
+    if (opts.silent) return null; // caller owns the fallback (e.g. soccer tracker)
+    throw error;
+  }
 }

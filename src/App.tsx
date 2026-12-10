@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
-import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle } from 'lucide-react';
+import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target } from 'lucide-react';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
 import Chat from './components/Chat';
@@ -12,9 +12,10 @@ import Dashboard from './components/Dashboard';
 import Profile from './components/Profile';
 import DirectMessages from './components/DirectMessages';
 import InstallPrompt from './components/InstallPrompt';
+import SoccerTracker from './features/soccer/SoccerTracker';
 import { fetchFromGas, gasAuth } from './services/gasService';
 
-type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile';
+type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer';
 
 const TOWNS = ['Huntertown', 'Auburn', 'Garrett', 'Fort Wayne'];
 
@@ -23,6 +24,7 @@ const STAGGER = ['', 'animate-delay-100', 'animate-delay-200', 'animate-delay-30
 const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof LayoutTemplate }[] = [
   { view: 'dashboard', label: 'Dashboard', icon: LayoutTemplate },
   { view: 'calendar', label: 'Events', icon: Calendar },
+  { view: 'soccer', label: 'Train', icon: Target },
   { view: 'inbox', label: 'Inbox', icon: MessageSquare },
   { view: 'profile', label: 'Profile', icon: UserSquare },
 ];
@@ -115,7 +117,7 @@ export default function App() {
         if (!toastedMessageIds.current.has(newest.id)) {
             toastedMessageIds.current.add(newest.id);
             const fromMember = members.find(m => m.id === newest.fromUserId);
-            if (fromMember && view !== 'dms') {
+            if (fromMember && !(view === 'inbox' && inboxTab === 'dms' && dmThreadOpen)) {
                 setActiveToast({
                     id: newest.id,
                     text: newest.text,
@@ -264,7 +266,7 @@ export default function App() {
   const selectedEvent = events.find(e => e.id === selectedEventUrlId);
 
   // Focused tasks hide the global bottom nav (ERG-04)
-  const isFocusedTask = view === 'admin' || (view === 'dms' && dmThreadOpen);
+  const isFocusedTask = view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
 
   // Filtered events for the board
   const filteredEvents = events
@@ -404,6 +406,8 @@ export default function App() {
             userRole={userRole}
             onRoleUpdate={setUserRole}
           />
+        ) : view === 'soccer' ? (
+          <SoccerTracker />
         ) : view === 'inbox' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <header className="pt-safe pb-3 flex items-center px-4 md:px-6 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">

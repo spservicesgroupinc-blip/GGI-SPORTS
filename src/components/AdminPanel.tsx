@@ -297,7 +297,7 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
               <form onSubmit={handleAddEvent} className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-title" className={labelClasses}>Event Title</label>
-                  <input id="ev-title" required value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} type="text" className={inputClasses} />
+                  <input id="ev-title" required value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} type="text" className={inputClasses(false)} />
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-date" className={labelClasses}>Date & Time</label>
@@ -324,7 +324,7 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-location" className={labelClasses}>Location</label>
-                  <input id="ev-location" required value={newEventLocation} onChange={e => setNewEventLocation(e.target.value)} type="text" className={inputClasses} />
+                  <input id="ev-location" required value={newEventLocation} onChange={e => setNewEventLocation(e.target.value)} type="text" className={inputClasses(false)} />
                 </div>
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-desc" className={labelClasses}>Description</label>
@@ -492,7 +492,7 @@ export default function AdminPanel({ onBack, userRole, onRoleUpdate }: AdminPane
                 autoComplete="new-password"
                 value={newPasscode}
                 onChange={(e) => setNewPasscode(e.target.value)}
-                className={inputClasses}
+                className={inputClasses(false)}
                 placeholder="New passcode"
                 required
               />
