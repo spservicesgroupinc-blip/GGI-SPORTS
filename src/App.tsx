@@ -11,6 +11,7 @@ import Chat from './components/Chat';
 import Dashboard from './components/Dashboard';
 import Profile from './components/Profile';
 import DirectMessages from './components/DirectMessages';
+import InstallPrompt from './components/InstallPrompt';
 import { fetchFromGas, gasAuth } from './services/gasService';
 
 type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile';
@@ -145,7 +146,10 @@ export default function App() {
   };
 
   useEffect(() => {
-    const handleUnauthorized = () => setIsAuthenticated(false);
+    const handleUnauthorized = () => {
+      setIsAuthenticated(false);
+      setView('dashboard');
+    };
     window.addEventListener('gas-unauthorized', handleUnauthorized);
     return () => window.removeEventListener('gas-unauthorized', handleUnauthorized);
   }, []);
@@ -313,7 +317,7 @@ export default function App() {
       onChange={(e) => handleTownChange(e.target.value)}
       disabled={isSwitchingTown}
       aria-label="Active town"
-      className={`min-h-[44px] rounded-full bg-sunken border border-stroke text-sm font-medium text-ink outline-none appearance-none focus:border-brand-500 disabled:opacity-50 ${
+      className={`min-h-[44px] rounded-full bg-sunken border border-stroke text-base font-medium text-ink outline-none appearance-none focus:border-brand-500 disabled:opacity-50 ${
         compact ? 'pl-3 pr-8' : 'w-full pl-3 pr-8'
       }`}
     >
@@ -409,7 +413,7 @@ export default function App() {
                   role="tab"
                   aria-selected={inboxTab === 'chat'}
                   onClick={() => setInboxTab('chat')}
-                  className={`press min-h-[40px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'chat' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
+                  className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'chat' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
                 >
                   Town Chat
                 </button>
@@ -417,7 +421,7 @@ export default function App() {
                   role="tab"
                   aria-selected={inboxTab === 'dms'}
                   onClick={() => setInboxTab('dms')}
-                  className={`press min-h-[40px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'dms' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
+                  className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'dms' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
                 >
                   Direct
                 </button>
@@ -642,6 +646,9 @@ export default function App() {
             </aside>
           </div>
         )}
+
+        {/* Install suggestion — sits above the dock, only when not installed */}
+        <InstallPrompt />
 
         {/* Mobile Bottom Navigation — floating pill dock */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (

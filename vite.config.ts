@@ -12,30 +12,70 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['pwa-icon.svg'],
+        includeAssets: ['privacy.html', 'terms.html', 'support.html'],
         manifest: {
+          id: '/',
           name: 'GGI Youth Sports',
           short_name: 'GGI Sports',
-          description: 'Sports Event Management',
+          description: 'Games, practices, town chat, and AI avatars for the GGI club',
+          lang: 'en',
           theme_color: '#EA580C',
           background_color: '#FAFAF8',
           display: 'standalone',
+          orientation: 'portrait',
+          start_url: '/',
+          scope: '/',
           icons: [
+            { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+            { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          ]
+        },
+        workbox: {
+          // Offline reloads serve the app shell instead of a browser error page.
+          navigateFallback: 'index.html',
+          // Static legal pages are real files — don't send them to the SPA fallback.
+          navigateFallbackDenylist: [/^\/(privacy|terms|support)\.html$/],
+          runtimeCaching: [
             {
-              src: 'pwa-icon.svg',
-              sizes: '192x192',
-              type: 'image/svg+xml'
+              // Google Fonts stylesheets (index.css @import)
+              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ggi-fonts-css',
+                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [200] }
+              }
             },
             {
-              src: 'pwa-icon.svg',
-              sizes: '512x512',
-              type: 'image/svg+xml'
+              // Google Fonts font files
+              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ggi-fonts-files',
+                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [200] }
+              }
             },
             {
-              src: 'pwa-icon.svg',
-              sizes: '512x512',
-              type: 'image/svg+xml',
-              purpose: 'any maskable'
+              // Avatar thumbnails straight from Google Drive
+              urlPattern: /^https:\/\/drive\.google\.com\/thumbnail.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ggi-avatars',
+                expiration: { maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 14 },
+                cacheableResponse: { statuses: [200] }
+              }
+            },
+            {
+              // Alternate avatar CDN form Drive sometimes serves
+              urlPattern: /^https:\/\/lh3\.googleusercontent\.com\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'ggi-avatars',
+                expiration: { maxEntries: 150, maxAgeSeconds: 60 * 60 * 24 * 14 },
+                cacheableResponse: { statuses: [200] }
+              }
             }
           ]
         }
