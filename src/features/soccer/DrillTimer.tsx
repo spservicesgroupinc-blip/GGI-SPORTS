@@ -122,7 +122,8 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
             strokeLinecap="round"
             strokeDasharray={CIRC}
             strokeDashoffset={CIRC * (1 - progress)}
-            style={{ transition: 'stroke-dashoffset 120ms linear' }}
+            // 200ms linear matches the 200ms tick — continuous sweep, no stepping.
+            style={{ transition: 'stroke-dashoffset 200ms linear' }}
           />
         </svg>
         <span

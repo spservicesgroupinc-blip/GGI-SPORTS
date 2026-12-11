@@ -21,6 +21,10 @@ interface Block {
 
 const MUTE_KEY = 'ggi_soccer_muted';
 
+// Same celebration palette as the signup flow — one confetti language app-wide.
+const CONFETTI_COLORS = ['#F97316', '#FDBA74', '#1D4ED8', '#4ADE80', '#FBBF24'];
+const CONFETTI_LEFTS = [8, 20, 34, 47, 58, 70, 82, 92];
+
 /** Derives a coach-led session plan from the drill's own cues. */
 function buildBlocks(drill: Drill): Block[] {
   const blocks: Block[] = [
@@ -259,7 +263,23 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex flex-col items-center text-center py-6">
+        <div className="relative flex flex-col items-center text-center py-6">
+          {/* Confetti burst whenever training gets logged — the peak moment */}
+          {logged && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-4 h-44 overflow-hidden">
+              {CONFETTI_LEFTS.map((left, i) => (
+                <span
+                  key={i}
+                  className="confetti-piece"
+                  style={{
+                    left: `${left}%`,
+                    backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+                    animationDelay: `${i * 120}ms`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
           <span className="w-16 h-16 rounded-full bg-brand-700 text-white flex items-center justify-center shadow-brand animate-pop-in">
             {logged || alreadyDone ? <PartyPopper className="w-8 h-8" /> : <Flag className="w-8 h-8" />}
           </span>
@@ -342,7 +362,9 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
               strokeLinecap="round"
               strokeDasharray={CIRC}
               strokeDashoffset={CIRC * (1 - progress)}
-              style={{ transition: 'stroke-dashoffset 150ms linear' }}
+              // 200ms linear matches the 200ms tick — the samples chain into a
+              // continuous sweep instead of a stepped one.
+              style={{ transition: 'stroke-dashoffset 200ms linear' }}
             />
           </svg>
           <span className="absolute inset-0 flex flex-col items-center justify-center">

@@ -139,8 +139,9 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                   className="press w-14 shrink-0 flex items-center justify-start pl-4 border-r border-stroke/60 hover:bg-sunken/40"
                 >
                   <span
+                    key={done ? 'logged' : 'open'}
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                      done ? 'bg-brand-700 border-brand-700 text-white' : 'border-stroke bg-surface'
+                      done ? 'bg-brand-700 border-brand-700 text-white animate-pop-in' : 'border-stroke bg-surface'
                     }`}
                     aria-hidden="true"
                   >
@@ -207,7 +208,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                   key={key}
                   role="listitem"
                   aria-label={`${dayName}: ${stamped[i] ? 'stamped' : isFuture ? 'upcoming' : 'not stamped yet'}`}
-                  className={`h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 ${
+                  className={`h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
                     stamped[i]
                       ? 'bg-brand-700 text-white'
                       : isFuture
@@ -221,7 +222,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                     {DAY_LABELS[i]}
                   </span>
                   {stamped[i] ? (
-                    <Check className="w-4 h-4" strokeWidth={3} />
+                    <Check className="w-4 h-4 animate-pop-in" strokeWidth={3} />
                   ) : (
                     <span className="text-xs font-bold tabular">{parseKey(key).getDate()}</span>
                   )}

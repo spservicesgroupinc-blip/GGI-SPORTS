@@ -101,15 +101,18 @@ export default function SoccerTracker() {
 
       <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-10">
         <div className="max-w-2xl mx-auto pt-2">
-          {tab === 'today' ? (
-            <TodayTab
-              data={data}
-              onToggleHabit={toggleHabit}
-              onSetRecord={setRecord}
-            />
-          ) : (
-            <GuideTab doneHabits={doneToday} onMarkHabit={markHabit} />
-          )}
+          {/* key={tab} re-runs the entrance on every switch — no hard cut */}
+          <div key={tab} className="animate-fade-in">
+            {tab === 'today' ? (
+              <TodayTab
+                data={data}
+                onToggleHabit={toggleHabit}
+                onSetRecord={setRecord}
+              />
+            ) : (
+              <GuideTab doneHabits={doneToday} onMarkHabit={markHabit} />
+            )}
+          </div>
         </div>
       </div>
     </div>
