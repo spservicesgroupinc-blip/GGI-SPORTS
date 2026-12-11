@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Check, HelpCircle, Lock, Minus, PartyPopper, Pencil, Plus, Trophy, X } from 'lucide-react';
+import { Award, Check, Lock, Minus, PartyPopper, Pencil, Plus, Trophy, X } from 'lucide-react';
 import {
   DAY_LABELS, todayKey, weekKeys, parseKey,
   currentWeeklyStreak, completedWeeksTotal, longestWeeklyStreak,
@@ -12,7 +12,6 @@ interface TodayTabProps {
   data: SoccerData;
   onToggleHabit: (habitId: HabitId) => void;
   onSetRecord: (which: 'jugglePb' | 'wallPb', value: number) => void;
-  onOpenDrills: (drillIds: string[]) => void;
 }
 
 type Which = 'jugglePb' | 'wallPb';
@@ -22,7 +21,7 @@ type Which = 'jugglePb' | 'wallPb';
  * Hierarchy: today's checklist first, week progress second, records and
  * milestones third — the action a kid opens the tab to take is never buried.
  */
-export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrills }: TodayTabProps) {
+export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabProps) {
   const [editWhich, setEditWhich] = useState<Which | null>(null);
   const [editValue, setEditValue] = useState(0);
   const [celebrate, setCelebrate] = useState<string | null>(null);
@@ -113,7 +112,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
             <h2 id="today-habits-heading" className="text-xl font-extrabold text-ink tracking-tight">
               Today's habits
             </h2>
-            <p className="text-xs text-muted mt-0.5">Tap a habit for a coached session — or the circle to check it off.</p>
+            <p className="text-xs text-muted mt-0.5">Tap a habit to start your coached session.</p>
           </div>
           <span
             className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
@@ -129,16 +128,15 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
         <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
           {HABITS.map(habit => {
             const done = doneToday.includes(habit.id);
-            const drill = habit.drillIds.length > 0 ? habit.drillIds[0] : null;
             return (
               <div key={habit.id} className="flex items-stretch border-t border-stroke/60 first:border-t-0">
-                {/* Quick toggle — for checking off without a full session */}
+                {/* Quick log — its own clearly divided column, for days without a full session */}
                 <button
                   type="button"
                   onClick={() => onToggleHabit(habit.id)}
                   aria-pressed={done}
-                  aria-label={`${habit.title} — ${done ? 'completed today, tap to undo' : 'tap to check off without a session'}`}
-                  className="press w-14 shrink-0 flex items-center justify-start pl-4 hover:bg-sunken/40"
+                  aria-label={`${habit.title} — ${done ? 'logged today, tap to undo' : 'tap to log without a session'}`}
+                  className="press w-14 shrink-0 flex items-center justify-start pl-4 border-r border-stroke/60 hover:bg-sunken/40"
                 >
                   <span
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
@@ -165,17 +163,6 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord, onOpenDrill
                     </span>
                   </span>
                 </button>
-                {drill && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenDrills(habit.drillIds)}
-                    aria-label={`How to do ${habit.title}`}
-                    title="How-To"
-                    className="press w-12 shrink-0 flex items-center justify-center text-muted hover:text-brand-text hover:bg-sunken/40"
-                  >
-                    <HelpCircle className="w-5 h-5" />
-                  </button>
-                )}
               </div>
             );
           })}

@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, CalendarCheck2 } from 'lucide-react';
 import TodayTab from './TodayTab';
 import GuideTab from './GuideTab';
-import DrillSheet from './DrillSheet';
-import { drillById, type HabitId } from './data';
+import { type HabitId } from './data';
 import {
   loadLocal, saveLocal, scheduleSync, syncFromBackend,
   todayKey, emptyData, type SoccerData,
@@ -18,8 +17,6 @@ type Tab = 'today' | 'guide';
 export default function SoccerTracker() {
   const [tab, setTab] = useState<Tab>('today');
   const [data, setData] = useState<SoccerData>(emptyData);
-  const [sheetDrills, setSheetDrills] = useState<string[]>([]);
-  const [sheetActive, setSheetActive] = useState<string | null>(null);
 
   // hydrate from localStorage, then merge anything newer from the backend
   useEffect(() => {
@@ -67,11 +64,6 @@ export default function SoccerTracker() {
     }));
   };
 
-  const openHabitDrills = (drillIds: string[]) => {
-    setSheetDrills(drillIds);
-    setSheetActive(drillIds[0]);
-  };
-
   const doneToday = data.logs[todayKey()] || [];
 
   return (
@@ -114,23 +106,12 @@ export default function SoccerTracker() {
               data={data}
               onToggleHabit={toggleHabit}
               onSetRecord={setRecord}
-              onOpenDrills={openHabitDrills}
             />
           ) : (
             <GuideTab doneHabits={doneToday} onMarkHabit={markHabit} />
           )}
         </div>
       </div>
-
-      {/* How-To slide-up sheet */}
-      <DrillSheet
-        drills={sheetDrills.map(id => drillById(id)).filter(Boolean) as NonNullable<ReturnType<typeof drillById>>[]}
-        activeDrillId={sheetActive}
-        onSelectDrill={setSheetActive}
-        doneHabits={doneToday}
-        onMarkHabit={markHabit}
-        onClose={() => { setSheetDrills([]); setSheetActive(null); }}
-      />
     </div>
   );
 }

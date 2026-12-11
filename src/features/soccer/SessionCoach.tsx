@@ -281,13 +281,13 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
               }}
               className="press mt-5 w-full min-h-[50px] rounded-full bg-brand-700 hover:bg-brand-600 text-white font-extrabold shadow-brand flex items-center justify-center gap-2"
             >
-              <Check className="w-5 h-5" /> Log {fmt(elapsedTotal)} of training
+              <Check className="w-5 h-5" /> Log my training
             </button>
           )}
           <button
             type="button"
             onClick={onClose}
-            className="press mt-2.5 w-full min-h-[44px] rounded-full bg-sunken text-body-text hover:text-ink font-semibold"
+            className="press mt-2.5 w-full min-h-[50px] rounded-full bg-sunken text-body-text hover:text-ink font-semibold"
           >
             {logged || alreadyDone ? 'Back to training' : "Don't log it"}
           </button>

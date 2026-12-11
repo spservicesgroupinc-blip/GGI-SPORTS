@@ -89,7 +89,7 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
         {allLinkedDone ? (
           <><Check className="w-5 h-5" /> Logged today — nice!</>
         ) : (
-          <><ListChecks className="w-5 h-5" /> Mark Habit Done</>
+          <><ListChecks className="w-5 h-5" /> Log this drill</>
         )}
       </button>
       {!allLinkedDone && linked.length > 0 && (
