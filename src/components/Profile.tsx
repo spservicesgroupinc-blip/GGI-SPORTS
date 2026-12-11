@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles, LogOut } from 'lucide-react';
+import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles, LogOut, MapPin, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
 import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
   onBack: () => void;
+  /** Leaves a town. Resolves with the updated membership list; throws on failure. */
+  onLeaveTown: (town: string) => Promise<string[]>;
 }
 
 type ThemeMode = 'light' | 'dark' | 'system';
@@ -26,12 +28,15 @@ function applyThemeMode(mode: ThemeMode) {
   if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
-export default function Profile({ onBack }: ProfileProps) {
+export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
   const [fullName, setFullName] = useState(gasAuth.getFullName());
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [towns, setTowns] = useState<string[]>(() => gasAuth.getTowns());
+  const [leavingTown, setLeavingTown] = useState<string | null>(null);
+  const [leaveError, setLeaveError] = useState('');
   const [themeMode, setThemeMode] = useState<ThemeMode>(
     () => (localStorage.getItem('ggi_theme') as ThemeMode) || 'light'
   );
@@ -80,6 +85,21 @@ export default function Profile({ onBack }: ProfileProps) {
     } catch (err) {
       setDeleteError(err instanceof Error ? err.message : 'Failed to delete account. Try again or contact support.');
       setIsDeleting(false);
+    }
+  };
+
+  const handleLeaveTown = async (town: string) => {
+    if (towns.length <= 1 || leavingTown) return;
+    setLeavingTown(town);
+    setLeaveError('');
+    try {
+      const next = await onLeaveTown(town);
+      setTowns(next);
+      gasAuth.setTowns(next);
+    } catch (err) {
+      setLeaveError(err instanceof Error ? err.message : "Couldn't leave that town. Try again.");
+    } finally {
+      setLeavingTown(null);
     }
   };
 
@@ -163,6 +183,9 @@ export default function Profile({ onBack }: ProfileProps) {
                     error ? 'border-danger animate-shake' : 'border-stroke focus:border-brand-500'
                   }`}
                 />
+                <p className="text-xs text-muted px-2">
+                  This is also how you sign in — change it only if you'll remember it.
+                </p>
                 <div className="flex items-center justify-end gap-2">
                   <button
                     onClick={() => {
@@ -209,6 +232,49 @@ export default function Profile({ onBack }: ProfileProps) {
             </div>
             <p className="text-xs text-muted mt-2 px-1">
               {themeMode === 'system' ? 'Following your device setting.' : themeMode === 'dark' ? 'Dark mode on.' : 'Bright mode — the default look.'}
+            </p>
+          </section>
+
+          {/* Towns — memberships with an exit (join more via the Events town picker) */}
+          <section className="animate-rise-in animate-delay-200">
+            <h3 className="text-sm font-bold text-ink uppercase tracking-wider px-1 mb-2">Towns</h3>
+            {leaveError && (
+              <div role="alert" className="mb-3 px-4 py-3 bg-danger/10 rounded-2xl flex items-center gap-2 text-danger-text text-sm">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {leaveError}
+              </div>
+            )}
+            <div className="rounded-3xl bg-surface shadow-soft overflow-hidden divide-y divide-stroke/60">
+              {towns.map(town => {
+                const isLast = towns.length === 1;
+                const busy = leavingTown === town;
+                return (
+                  <div key={town} className="flex items-center gap-3 px-4 py-3">
+                    <span className="w-9 h-9 rounded-full bg-brand-100 flex items-center justify-center shrink-0" aria-hidden="true">
+                      <MapPin className="w-4.5 h-4.5 text-brand-600" />
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-bold text-ink truncate">{town}</p>
+                      <p className="text-xs text-muted">
+                        {town === gasAuth.getActiveTown() ? 'Active town' : 'Member'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLeaveTown(town)}
+                      disabled={isLast || leavingTown !== null}
+                      aria-label={isLast ? `${town} is your only town — join another before leaving this one` : `Leave ${town}`}
+                      className="press min-h-[44px] px-3.5 rounded-full text-sm font-semibold text-muted hover:text-danger hover:bg-danger/10 transition-colors disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1.5"
+                    >
+                      {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <X className="w-4 h-4" />}
+                      {isLast ? 'Only town' : 'Leave'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-muted mt-2 px-1">
+              Join more towns from the town picker on the Events board.
             </p>
           </section>
 

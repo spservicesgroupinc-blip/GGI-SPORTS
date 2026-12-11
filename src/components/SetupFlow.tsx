@@ -44,6 +44,9 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
     step === 3;
 
   const submit = async () => {
+    // Remember the town for next time when leaving the town step (the
+    // sign-in screen prefills from it).
+    if (step === 1 && town) localStorage.setItem('ggi_last_town', town);
     if (step !== 2) {
       go(step + 1);
       return;
@@ -61,14 +64,19 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
       go(3); // celebration — session is already live
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Registration failed.';
-      setError(
-        raw === 'Username already taken.'
-          ? 'That name is already on a team roster — try adding a last initial.'
-          : raw === 'unauthorized'
-            ? 'Session problem — please start again.'
-            : raw
-      );
       setIsRegistering(false);
+      if (raw === 'Username already taken.') {
+        // The problem is the name, not the password — walk the user back to
+        // the name step (keeping town + password) instead of dead-ending here.
+        go(0);
+        setError('That name is already on a team roster — try adding a last initial.');
+        return;
+      }
+      setError(
+        raw === 'unauthorized'
+          ? 'Session problem — please start again.'
+          : raw
+      );
     }
   };
 

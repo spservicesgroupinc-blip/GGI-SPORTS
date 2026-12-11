@@ -42,6 +42,10 @@ export default function App() {
   const [activeTown, setActiveTown] = useState<string | null>(gasAuth.getActiveTown());
   const [userTowns, setUserTowns] = useState<string[]>(gasAuth.getTowns());
   const [isSwitchingTown, setIsSwitchingTown] = useState(false);
+  // Joining a town is a membership change — confirm it, never do it silently.
+  const [pendingJoinTown, setPendingJoinTown] = useState<string | null>(null);
+  // Set when the backend forces a logout mid-session, so Login can explain why.
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   const [events, setEvents] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
@@ -168,6 +172,9 @@ export default function App() {
 
   useEffect(() => {
     const handleUnauthorized = () => {
+      // Only a mid-session expiry deserves the "session expired" banner —
+      // Profile's own sign-out/delete flows route to Login deliberately.
+      if (authedRef.current) setSessionExpired(true);
       setIsAuthenticated(false);
       setView('dashboard');
     };
@@ -178,6 +185,10 @@ export default function App() {
   // Latest town, readable from inside an in-flight request.
   const activeTownRef = useRef(activeTown);
   activeTownRef.current = activeTown;
+
+  // Current auth state for event handlers that run before a re-render.
+  const authedRef = useRef(isAuthenticated);
+  authedRef.current = isAuthenticated;
 
   const pollState = useRef({ inFlight: false, queued: false, seq: 0 });
   const loadData = async (opts?: { force?: boolean }) => {
@@ -290,24 +301,39 @@ export default function App() {
     setUserRole(role || gasAuth.getRole());
     setActiveTown(gasAuth.getActiveTown());
     setUserTowns(gasAuth.getTowns());
+    setSessionExpired(false);
     // Fresh signups land in the Avatar Studio; sign-ins go to the Dashboard.
     if (opts?.initialView) setView(opts.initialView);
   };
 
-  const handleTownChange = async (town: string) => {
+  const handleTownChange = (town: string) => {
+    if (!town || town === activeTown) return;
+    if (userTowns.includes(town)) {
+      // Already a member — switching is safe and reversible.
+      gasAuth.setActiveTown(town);
+      setActiveTown(town);
+      setSelectedEventUrlId(null);
+    } else {
+      // Joining is a membership change: confirm it instead of doing it
+      // silently on a dropdown tap.
+      setPendingJoinTown(town);
+    }
+  };
+
+  const confirmJoinTown = async () => {
+    const town = pendingJoinTown;
     if (!town) return;
     setIsSwitchingTown(true);
     setTownError(null);
     try {
-      if (!userTowns.includes(town)) {
-        const res = await fetchFromGas('addTownToUser', { townToAdd: town });
-        const towns = res.towns || [...userTowns, town];
-        setUserTowns(towns);
-        gasAuth.setTowns(towns);
-      }
+      const res = await fetchFromGas('addTownToUser', { townToAdd: town });
+      const towns = res.towns || [...userTowns, town];
+      setUserTowns(towns);
+      gasAuth.setTowns(towns);
       gasAuth.setActiveTown(town);
       setActiveTown(town);
       setSelectedEventUrlId(null);
+      setPendingJoinTown(null);
     } catch (err) {
       const raw = err instanceof Error ? err.message : 'Failed to join town';
       setTownError(
@@ -315,9 +341,26 @@ export default function App() {
           ? 'Session expired — please sign in again.'
           : `Couldn't join ${town}. Tap the town selector to retry.`
       );
+      setPendingJoinTown(null);
     } finally {
       setIsSwitchingTown(false);
     }
+  };
+
+  /** Leaves a town (Profile). Returns the updated list; throws on failure. */
+  const handleLeaveTown = async (town: string): Promise<string[]> => {
+    const res = await fetchFromGas('removeTownFromUser', { townToRemove: town });
+    const towns = res.towns || userTowns.filter(t => t !== town);
+    setUserTowns(towns);
+    gasAuth.setTowns(towns);
+    // If the active town was the one left, fall back to another membership.
+    if (activeTown && !towns.includes(activeTown)) {
+      const next = towns[0] || null;
+      gasAuth.setActiveTown(next || '');
+      setActiveTown(next);
+      setSelectedEventUrlId(null);
+    }
+    return towns;
   };
 
   const handleEventCreated = async (town: string) => {
@@ -377,7 +420,7 @@ export default function App() {
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   if (!isAuthenticated) {
-    return <Login onLogin={handleLoginSuccess} />;
+    return <Login onLogin={handleLoginSuccess} sessionExpired={sessionExpired} />;
   }
 
   const staleBanner = isStale && (
@@ -536,7 +579,7 @@ export default function App() {
           </main>
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Profile onBack={() => setView('dashboard')} />
+            <Profile onBack={() => setView('dashboard')} onLeaveTown={handleLeaveTown} />
           </main>
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
@@ -757,6 +800,47 @@ export default function App() {
                 </div>
               )}
             </aside>
+          </div>
+        )}
+
+        {/* Town-join confirmation — a dropdown tap must never silently change membership */}
+        {pendingJoinTown && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center md:items-center"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Join ${pendingJoinTown}`}
+          >
+            <button
+              type="button"
+              aria-label="Cancel joining town"
+              onClick={() => setPendingJoinTown(null)}
+              className="absolute inset-0 bg-ink/30 backdrop-blur-[2px] animate-fade-in"
+            />
+            <div className="relative w-full md:max-w-sm bg-canvas rounded-t-[28px] md:rounded-3xl px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+24px)] animate-sheet-up shadow-float">
+              <h2 className="text-xl font-extrabold text-ink tracking-tight">Join the {pendingJoinTown} club?</h2>
+              <p className="text-sm text-body-text mt-1.5">
+                You'll see {pendingJoinTown}'s event board and chat. You can leave anytime from your profile.
+              </p>
+              <div className="flex gap-2.5 mt-5">
+                <button
+                  type="button"
+                  onClick={() => setPendingJoinTown(null)}
+                  className="press flex-1 min-h-[48px] rounded-full bg-sunken border border-stroke text-body-text hover:text-ink font-semibold"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmJoinTown}
+                  disabled={isSwitchingTown}
+                  className="press flex-1 min-h-[48px] rounded-full bg-brand-700 hover:bg-brand-600 text-white font-bold shadow-brand disabled:opacity-40 flex items-center justify-center gap-2"
+                >
+                  {isSwitchingTown && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isSwitchingTown ? 'Joining…' : `Join ${pendingJoinTown}`}
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

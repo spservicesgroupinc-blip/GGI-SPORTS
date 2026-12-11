@@ -1,20 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { gasAuth } from '../services/gasService';
-import { Trophy, Loader2, AlertCircle, Check } from 'lucide-react';
+import { Trophy, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
 import SetupFlow from './SetupFlow';
-import { TOWNS } from '../lib/towns';
 
 interface LoginProps {
   onLogin: (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => void;
+  /** True when the backend forced a logout mid-session — explain why they're here. */
+  sessionExpired?: boolean;
 }
 
-export default function Login({ onLogin }: LoginProps) {
+export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedTown, setSelectedTown] = useState(
-    () => localStorage.getItem('ggi_last_town') || ''
-  );
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -30,25 +28,12 @@ export default function Login({ onLogin }: LoginProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isRegistering && !selectedTown) {
-      setError('Please select a town to register.');
-      triggerShake();
-      return;
-    }
     setError(null);
     setIsLoading(true);
 
     try {
-      let role = 'user';
-      if (isRegistering) {
-        const res = await gasAuth.register(fullName, password, selectedTown);
-        localStorage.setItem('ggi_last_town', selectedTown);
-        role = res.role;
-      } else {
-        const res = await gasAuth.login(fullName, password);
-        role = res.role;
-      }
-      onLogin(role);
+      const res = await gasAuth.login(fullName, password);
+      onLogin(res.role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred');
       triggerShake();
@@ -107,6 +92,13 @@ export default function Login({ onLogin }: LoginProps) {
             </button>
           </div>
 
+          {sessionExpired && !accountDeleted && !isRegistering && (
+            <div role="status" className="bg-warning/10 text-warning-text p-3 rounded-2xl text-sm mb-6 flex items-start gap-2">
+              <Clock className="w-4 h-4 mt-0.5 shrink-0" />
+              Your session expired — please sign in again.
+            </div>
+          )}
+
           {accountDeleted && (
           <div role="status" className="bg-success/10 text-success-text p-3 rounded-2xl text-sm mb-6 flex items-start gap-2">
             <Check className="w-4 h-4 mt-0.5 shrink-0" />
@@ -126,7 +118,7 @@ export default function Login({ onLogin }: LoginProps) {
 
           {isRegistering ? (
             <SetupFlow
-              onDone={(role, opts) => onLogin(role, opts)}
+              onDone={onLogin}
               onExitToSignIn={() => { setIsRegistering(false); setError(null); }}
             />
           ) : (
@@ -141,45 +133,27 @@ export default function Login({ onLogin }: LoginProps) {
                 autoComplete="name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className={inputClasses(!!error)}
+                className={inputClasses(false)}
                 placeholder="Your name"
                 required
               />
             </div>
 
-            <div>
+            <div className={shake ? 'animate-shake' : ''}>
               <label htmlFor="password" className="block text-sm font-medium text-ink mb-1.5">
                 Password
               </label>
               <input
                 id="password"
                 type="password"
-                autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className={inputClasses(!!error)}
-                placeholder={isRegistering ? 'Create a password' : 'Your password'}
+                className={inputClasses(false)}
+                placeholder="Your password"
                 required
               />
             </div>
-
-            {isRegistering && (
-              <div>
-                <label htmlFor="town" className="block text-sm font-medium text-ink mb-1.5">
-                  Select Town
-                </label>
-                <select
-                  id="town"
-                  value={selectedTown}
-                  onChange={(e) => setSelectedTown(e.target.value)}
-                  className={`${inputClasses(!!error && !selectedTown)} appearance-none`}
-                  required
-                >
-                  <option value="" disabled>Choose your town</option>
-                  {TOWNS.map(t => <option key={t} value={t}>{t}</option>)}
-                </select>
-              </div>
-            )}
 
             <button
               type="submit"

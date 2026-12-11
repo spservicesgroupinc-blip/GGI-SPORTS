@@ -348,6 +348,9 @@ function doPost(e) {
       case "addTownToUser":
         data = addTownToUser(payload.townToAdd, userId);
         break;
+      case "removeTownFromUser":
+        data = removeTownFromUser(payload.townToRemove, userId);
+        break;
       case "getEvents":
         data = getEvents(town);
         break;
@@ -462,7 +465,7 @@ function handleRegister(fullName, password, town) {
   const name = String(fullName || "").trim();
   if (name.length < 2 || name.length > 40) throw new Error("Name must be 2–40 characters.");
   const pass = String(password || "");
-  if (pass.length < 4 || pass.length > 100) throw new Error("Password must be 4–100 characters.");
+  if (pass.length < 6 || pass.length > 100) throw new Error("Password must be at least 6 characters.");
 
   return withLock_(function () {
     const ss = getDb();
@@ -561,6 +564,27 @@ function addTownToUser(town, userId) {
       sheet.getRange(i + 1, 6).setValue(JSON.stringify(towns));
     }
     return { success: true, towns };
+  });
+}
+
+function removeTownFromUser(town, userId) {
+  return withLock_(function () {
+    const ss = getDb();
+    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const data = sheet.getDataRange().getValues();
+
+    const i = findRowIndex_(data, 0, userId);
+    if (i === -1) throw new Error("User not found");
+    let towns = [];
+    try { towns = JSON.parse(data[i][5] || '[]'); } catch (e) {}
+    if (!Array.isArray(towns)) towns = [];
+    const next = towns.filter(function (t) { return t !== town; });
+    // A member with no towns has no event board or chat — don't allow it.
+    if (next.length === 0) throw new Error("You need to belong to at least one town.");
+    if (next.length !== towns.length) {
+      sheet.getRange(i + 1, 6).setValue(JSON.stringify(next));
+    }
+    return { success: true, towns: next };
   });
 }
 
@@ -813,6 +837,19 @@ function updateProfile(userId, fullName) {
 function deleteAccount(userId) {
   const result = withLock_(function () {
     const ss = getDb();
+
+    // Events the member created go with them — otherwise the board keeps
+    // orphaned events whose owner id no longer resolves to anyone.
+    const eventsSheet = ss.getSheetByName(SHEETS.EVENTS);
+    const eventsData = eventsSheet.getDataRange().getValues();
+    const ownedEventIds = [];
+    for (let i = 1; i < eventsData.length; i++) {
+      if (String(eventsData[i][6]) === userId) ownedEventIds.push(String(eventsData[i][0]));
+    }
+    if (ownedEventIds.length > 0) {
+      deleteRowsWhere_(eventsSheet, function (row) { return ownedEventIds.indexOf(String(row[0])) !== -1; });
+      deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) { return ownedEventIds.indexOf(String(row[1])) !== -1; });
+    }
 
     // Users sheet: find the member (and their avatar) first.
     const usersSheet = ss.getSheetByName(SHEETS.USERS);
