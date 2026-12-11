@@ -35,10 +35,17 @@ export default function GuideTab({ doneHabits, onMarkHabit }: GuideTabProps) {
         ))}
       </div>
 
-      {/* Drill cards — single column, generous rhythm */}
-      <div className="mt-4 space-y-8 max-w-xl mx-auto">
-        {drills.map(drill => (
-          <DrillCard key={drill.id} drill={drill} doneHabits={doneHabits} onMarkHabit={onMarkHabit} />
+      {/* Drill cards — single column, generous rhythm. key={category} replays
+          the entrance stagger on every filter change. */}
+      <div className="mt-4 space-y-8 max-w-xl mx-auto" key={category}>
+        {drills.map((drill, i) => (
+          <div
+            key={drill.id}
+            className="animate-rise-in"
+            style={i > 0 ? { animationDelay: `${Math.min(i, 6) * 90}ms` } : undefined}
+          >
+            <DrillCard drill={drill} doneHabits={doneHabits} onMarkHabit={onMarkHabit} />
+          </div>
         ))}
       </div>
     </div>

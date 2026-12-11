@@ -115,7 +115,8 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
             <p className="text-xs text-muted mt-0.5">Tap a habit to start your coached session.</p>
           </div>
           <span
-            className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
+            key={allDone ? 'all-done' : 'in-progress'}
+            className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular animate-pop-in ${
               allDone ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
             }`}
             aria-label={`${doneCount} of ${HABITS.length} habits complete`}
@@ -183,7 +184,8 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
               </p>
             </div>
             <span
-              className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular ${
+              key={weekComplete ? 'goal-met' : 'goal-open'}
+              className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular animate-pop-in ${
                 weekComplete ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
               }`}
               aria-label={`${stampCount} of ${GOAL} goal days stamped`}

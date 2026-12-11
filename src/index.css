@@ -362,3 +362,194 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================
+   Diagram motion — coaching-board demos.
+   Each drill diagram acts itself out on a loop. Every animated
+   element is drawn at its static-diagram position, so with
+   animations off (reduced motion / old browsers) the board
+   renders exactly like the still version.
+   ============================================================ */
+
+.dg-tb { transform-box: fill-box; transform-origin: center; }
+.dg-tb-bottom { transform-box: fill-box; transform-origin: center bottom; }
+
+/* Path riders (weave, juggle): hidden unless offset-path exists;
+   the identical rest ball shows instead. */
+.dg-runner { opacity: 0; }
+.dg-rest { opacity: 0; }
+
+@supports (offset-path: path("M 0 0 L 1 1")) {
+  .dg-runner { opacity: 1; }
+
+  .dg-run-weave {
+    offset-path: path("M 58 108 C 74 108, 78 70, 90 70 C 102 70, 106 106, 120 106 C 134 106, 138 70, 152 70 C 164 70, 170 96, 186 104");
+    animation: dg-weave 3.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite both;
+  }
+  .dg-run-juggle {
+    offset-path: path("M 92 108 Q 98 70 118 54 Q 146 80 148 106");
+    animation: dg-juggle 2.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite both;
+  }
+}
+
+@supports not (offset-path: path("M 0 0 L 1 1")) {
+  .dg-rest { opacity: 1; }
+}
+
+@keyframes dg-weave {
+  0%   { offset-distance: 0%; opacity: 0; }
+  6%   { opacity: 1; }
+  58%  { offset-distance: 100%; opacity: 1; }
+  65%  { offset-distance: 100%; opacity: 0; }
+  100% { offset-distance: 0%; opacity: 0; }
+}
+@keyframes dg-juggle {
+  0%   { offset-distance: 0%; opacity: 0; }
+  8%   { opacity: 1; }
+  50%  { offset-distance: 100%; opacity: 1; }
+  58%  { offset-distance: 100%; opacity: 0; }
+  100% { offset-distance: 0%; opacity: 0; }
+}
+
+/* Wall pass — ball out, ball back into the trap zone */
+.dg-run-wp-out { animation: dg-wp-out 2.8s linear infinite both; }
+.dg-run-wp-back { animation: dg-wp-back 2.8s linear infinite both; }
+@keyframes dg-wp-out {
+  0%   { transform: translate(0, 0); opacity: 0; }
+  4%   { transform: translate(0, 0); opacity: 1; }
+  34%  { transform: translate(106px, 0); opacity: 1; }
+  38%  { transform: translate(106px, 0); opacity: 0; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+@keyframes dg-wp-back {
+  0%, 36% { transform: translate(0, 0); opacity: 0; }
+  40%  { transform: translate(106px, -16px); opacity: 1; }
+  72%  { transform: translate(24px, -24px); opacity: 1; }
+  80%  { transform: translate(24px, -24px); opacity: 0; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+.dg-trap-ping { opacity: 0; animation: dg-ping 2.8s ease-out infinite both; animation-delay: 2.02s; }
+@keyframes dg-ping {
+  0%   { opacity: 0; transform: scale(0.6); }
+  8%   { opacity: 0.9; }
+  38%  { opacity: 0; transform: scale(1.5); }
+  100% { opacity: 0; transform: scale(1.5); }
+}
+
+/* Toe taps — feet alternate, ball squashes, ripples mark contact */
+.dg-foot { animation: dg-foot 2s ease-in-out infinite both; }
+.dg-foot-r { animation-delay: -1s; }
+.dg-foot-j { animation: dg-foot 2.4s ease-in-out infinite both; }
+.dg-foot-jr { animation: dg-foot 2.4s ease-in-out infinite both; animation-delay: -1.2s; }
+@keyframes dg-foot {
+  0%, 50%, 100% { transform: translateY(0); }
+  22%  { transform: translateY(-7px); }
+}
+.dg-tap-ball { animation: dg-tap-squash 2s ease-in-out infinite both; }
+@keyframes dg-tap-squash {
+  0%, 20%, 32%, 68%, 82%, 100% { transform: scale(1, 1); }
+  25% { transform: scale(1.1, 0.88); }
+  75% { transform: scale(1.1, 0.88); }
+}
+.dg-tap-ripple { opacity: 0; animation: dg-ripple 2s ease-out infinite both; }
+.dg-tap-ripple.dg-r1 { animation-delay: 0.5s; }
+.dg-tap-ripple.dg-r2 { animation-delay: 1.5s; }
+@keyframes dg-ripple {
+  0%, 55%, 100% { opacity: 0; transform: scale(0.5); }
+  20% { opacity: 0.7; }
+  42% { opacity: 0; transform: scale(1.6); }
+}
+
+/* Weave cones flash as the ball goes past */
+.dg-cone { animation: dg-cone 3.4s ease-in-out infinite both; }
+@keyframes dg-cone {
+  0%, 100% { transform: scale(1); }
+  7%  { transform: scale(1.4); }
+  16% { transform: scale(1); }
+}
+
+/* Juggle apex sparks twinkle at the top of the arc */
+.dg-spark { animation: dg-spark 2.4s ease-out infinite both; }
+.dg-spark.dg-s2 { animation-delay: 0.12s; }
+.dg-spark.dg-s3 { animation-delay: 0.24s; }
+@keyframes dg-spark {
+  0%, 48%, 100% { opacity: 1; }
+  26% { opacity: 0.15; }
+}
+
+/* Rapid fire — arrows alternate, ball pulses at contact, ticks march */
+.dg-rf-out  { animation: dg-rf-arrow 1.6s ease-out infinite both; }
+.dg-rf-back { animation: dg-rf-arrow 1.6s ease-out infinite both; animation-delay: -0.8s; }
+@keyframes dg-rf-arrow {
+  0%, 100% { opacity: 0.75; }
+  35% { opacity: 1; }
+}
+.dg-rf-ball { animation: dg-rf-ball 1.6s ease-out infinite both; }
+@keyframes dg-rf-ball {
+  0%, 55%, 100% { transform: scale(1); }
+  15% { transform: scale(1.18); }
+  65% { transform: scale(1.12); }
+}
+.dg-rf-ticks { animation: dg-rf-ticks 1.6s linear infinite both; }
+@keyframes dg-rf-ticks {
+  0%   { transform: translateX(0); opacity: 0.4; }
+  45%  { transform: translateX(12px); opacity: 0; }
+  50%  { transform: translateX(-6px); opacity: 0; }
+  100% { transform: translateX(6px); opacity: 0.4; }
+}
+
+/* Strikes — lines fire into the corners, target cones flash */
+.dg-strike-group { animation: dg-strike-fade 3.6s linear infinite both; }
+.dg-strike-line { stroke-dasharray: 100; animation: dg-strike-draw 3.6s ease-out infinite both; }
+.dg-target { animation: dg-target 3.6s ease-out infinite both; }
+.dg-s2 { animation-delay: 1.8s; }
+@keyframes dg-strike-fade {
+  0%, 32% { opacity: 1; }
+  40%, 100% { opacity: 0; }
+}
+@keyframes dg-strike-draw {
+  0%   { stroke-dashoffset: 100; opacity: 1; }
+  12%  { stroke-dashoffset: 0; opacity: 1; }
+  32%  { stroke-dashoffset: 0; opacity: 1; }
+  40%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes dg-target {
+  0%, 30%, 100% { transform: scale(1); }
+  13% { transform: scale(1.45); }
+}
+
+/* Stretch — the figure breathes, arcs pulse, reach holds */
+.dg-breathe { animation: dg-breathe 3.2s ease-in-out infinite both; }
+@keyframes dg-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+.dg-breathe-arc { animation: dg-breathe-arc 3.2s ease-in-out infinite both; }
+.dg-breathe-arc.dg-b2 { animation-delay: -1.6s; }
+@keyframes dg-breathe-arc {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
+}
+.dg-reach { animation: dg-reach 3.2s ease-in-out infinite both; }
+@keyframes dg-reach {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+/* Reduced motion: freeze every diagram back to its still frame */
+@media (prefers-reduced-motion: reduce) {
+  .dg-runner, .dg-rest,
+  .dg-run-wp-out, .dg-run-wp-back,
+  .dg-foot, .dg-foot-r, .dg-foot-j, .dg-foot-jr,
+  .dg-tap-ball, .dg-tap-ripple, .dg-cone, .dg-spark,
+  .dg-rf-out, .dg-rf-back, .dg-rf-ball, .dg-rf-ticks,
+  .dg-strike-group, .dg-strike-line, .dg-target,
+  .dg-breathe, .dg-breathe-arc, .dg-reach,
+  .dg-trap-ping {
+    animation: none !important;
+  }
+  .dg-runner, .dg-rest { opacity: 1 !important; transform: none !important; }
+  .dg-strike-group, .dg-rf-out, .dg-rf-back, .dg-spark { opacity: 1 !important; }
+  .dg-strike-line { stroke-dashoffset: 0 !important; }
+  .dg-breathe-arc { opacity: 0.6 !important; }
+}

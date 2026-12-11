@@ -19,12 +19,13 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
   return (
     <article className="animate-rise-in">
       {/* Media slot — inline SVG diagram, or mediaUrl (GIF/MP4) when provided.
-          Kept short so the timer lands above the fold on a phone. */}
-      <div className="relative rounded-3xl overflow-hidden bg-sunken aspect-[16/9] flex items-center justify-center">
+          Kept short so the timer lands above the fold on a phone. Diagrams
+          are live demos; they zoom gently on hover. */}
+      <div className="relative rounded-3xl overflow-hidden bg-sunken aspect-[16/9] flex items-center justify-center group/diagram">
         {drill.mediaUrl ? (
           <img src={drill.mediaUrl} alt={`Demo animation for ${drill.title}`} className="w-full h-full object-cover" loading="lazy" />
         ) : (
-          <div className="w-2/3 max-w-[220px] h-full py-2 text-body-text">
+          <div className="w-2/3 max-w-[220px] h-full py-2 text-body-text transition-transform duration-500 ease-out group-hover/diagram:scale-[1.045]">
             <DrillDiagram kind={drill.diagram} />
           </div>
         )}

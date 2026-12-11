@@ -372,20 +372,22 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
             <span className="text-[11px] font-bold uppercase tracking-wider text-muted mt-1">seconds</span>
           </span>
         </div>
-        <p className={`text-sm font-extrabold uppercase tracking-wider mt-4 ${block.kind === 'rest' ? 'text-info' : 'text-brand-text'}`}>
+        <p key={`title-${idx}`} className={`text-sm font-extrabold uppercase tracking-wider mt-4 animate-fade-in ${block.kind === 'rest' ? 'text-info' : 'text-brand-text'}`}>
           {block.title}
         </p>
       </div>
 
-      {/* Coach callout */}
+      {/* Coach callout — message slides in fresh for every block */}
       <div className="mt-4 rounded-2xl bg-brand-100 px-4 py-3.5 flex items-start gap-3">
         <span className="w-9 h-9 rounded-full bg-brand-700 text-white flex items-center justify-center shrink-0" aria-hidden="true">
           <Megaphone className="w-5 h-5" />
         </span>
         <div className="min-w-0">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand-text">Coach says</p>
-          <p className="text-[15px] font-bold text-ink leading-snug mt-0.5">{block.coach}</p>
-          {block.tip && <p className="text-xs text-body-text mt-1 leading-snug">{block.tip}</p>}
+          <div key={`coach-${idx}`} className="animate-slide-in-right">
+            <p className="text-[15px] font-bold text-ink leading-snug mt-0.5">{block.coach}</p>
+            {block.tip && <p className="text-xs text-body-text mt-1 leading-snug">{block.tip}</p>}
+          </div>
         </div>
       </div>
 
