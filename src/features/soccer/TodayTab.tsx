@@ -155,10 +155,10 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                   className="press flex-1 min-w-0 min-h-[60px] py-2.5 pr-1 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
                 >
                   <span className="flex-1 min-w-0">
-                    <span className={`block text-[15px] font-bold leading-snug ${done ? 'text-muted' : 'text-ink'}`}>
+                    <span className={`block text-base font-bold leading-snug ${done ? 'text-muted' : 'text-ink'}`}>
                       {habit.title}
                     </span>
-                    <span className={`block text-[13px] leading-snug mt-0.5 truncate ${done ? 'text-brand-text font-semibold' : 'text-muted'}`}>
+                    <span className={`block text-sm leading-snug mt-0.5 truncate ${done ? 'text-brand-text font-semibold' : 'text-muted'}`}>
                       {done ? 'Done today' : habit.detail}
                     </span>
                   </span>
@@ -217,7 +217,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                           : 'bg-sunken text-muted'
                   }`}
                 >
-                  <span className={`text-[9px] font-extrabold uppercase tracking-wide ${stamped[i] ? 'text-white/80' : ''}`}>
+                  <span className={`text-[11px] font-extrabold uppercase tracking-wide ${stamped[i] ? 'text-white/80' : ''}`}>
                     {DAY_LABELS[i]}
                   </span>
                   {stamped[i] ? (
@@ -277,24 +277,24 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
 
           <div className="border-t border-stroke/60 px-4 py-3.5">
             <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted mb-2.5">Milestones</h3>
-            <ul role="list" className="grid grid-cols-4 gap-2">
+            <ul role="list" className="grid grid-cols-2 gap-2">
               {BADGES.map(badge => {
                 const isUnlocked = unlocked[badge.id];
                 return (
                   <li
                     key={badge.id}
                     title={`${badge.title} — ${badge.hint}`}
-                    className="flex flex-col items-center gap-1.5 text-center"
+                    className="flex items-center gap-2.5 min-w-0"
                   >
                     <span
-                      className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                      className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
                         isUnlocked ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-muted'
                       }`}
                       aria-hidden="true"
                     >
                       {isUnlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
                     </span>
-                    <span className={`text-[11px] font-bold leading-tight ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
+                    <span className={`text-xs font-bold leading-tight min-w-0 ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
                       {badge.title}
                     </span>
                     <span className="sr-only">{isUnlocked ? 'Unlocked.' : `Locked. ${badge.hint}.`}</span>

@@ -1,4 +1,4 @@
-import { Check, Crown, ListChecks } from 'lucide-react';
+import { Check, Crown, ListChecks, Sprout } from 'lucide-react';
 import DrillDiagram from './Diagrams';
 import DrillTimer from './DrillTimer';
 import { habitById, type Drill, type HabitId } from './data';
@@ -42,28 +42,28 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
       )}
 
       {/* Coaching cues */}
-      <ul className="mt-4 pt-4 border-t border-stroke/60 space-y-1.5">
+      <ul className="mt-4 pt-4 border-t border-stroke/60 space-y-2">
         {drill.cues.map(cue => (
-          <li key={cue} className="flex items-start gap-2 text-sm font-semibold text-ink">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-500 mt-[7px] shrink-0" aria-hidden="true" />
+          <li key={cue} className="flex items-start gap-2 text-base font-semibold text-ink">
+            <span className="w-1.5 h-1.5 rounded-full bg-brand-500 mt-[9px] shrink-0" aria-hidden="true" />
             {cue}
           </li>
         ))}
       </ul>
 
-      {/* Rookie / Pro toggle */}
-      <div className="grid grid-cols-2 gap-2 mt-4" role="group" aria-label="Difficulty">
-        <div className="rounded-2xl bg-sunken px-3.5 py-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted">
-            <span aria-hidden="true">🌱</span> Rookie
-          </div>
-          <p className="text-sm text-body-text mt-0.5">{drill.rookie}</p>
+      {/* Rookie / Pro levels — stacked rows, never two columns of sentences */}
+      <div className="mt-4 space-y-2" role="group" aria-label="Difficulty">
+        <div className="rounded-2xl bg-sunken px-3.5 py-2.5 flex items-start gap-2.5">
+          <span className="w-[72px] shrink-0 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted mt-0.5">
+            <Sprout className="w-3.5 h-3.5" aria-hidden="true" /> Rookie
+          </span>
+          <p className="text-sm text-body-text min-w-0">{drill.rookie}</p>
         </div>
-        <div className="rounded-2xl bg-brand-100 px-3.5 py-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-text">
+        <div className="rounded-2xl bg-brand-100 px-3.5 py-2.5 flex items-start gap-2.5">
+          <span className="w-[72px] shrink-0 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-brand-text mt-0.5">
             <Crown className="w-3.5 h-3.5" aria-hidden="true" /> Pro
-          </div>
-          <p className="text-sm text-ink mt-0.5">{drill.pro}</p>
+          </span>
+          <p className="text-sm text-ink min-w-0">{drill.pro}</p>
         </div>
       </div>
 
