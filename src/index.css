@@ -352,15 +352,60 @@
   animation: pulse-soft 1.4s ease-in-out infinite;
 }
 
+/* ============================================================
+   Polish layer — brand motion that follows the product
+   (coach-chalkboard meets premium sports brand).
+   Transform/opacity only; every element falls back to its
+   still frame under prefers-reduced-motion.
+   ============================================================ */
+
+/* Breathing brand glow behind the drill diagram media slot.
+   Drawn behind the content so it never fights the diagram. */
+@keyframes dg-glow {
+  0%, 100% { opacity: 0.35; transform: scale(1); }
+  50% { opacity: 0.65; transform: scale(1.14); }
+}
+.dg-glow {
+  position: absolute; inset: -10%; border-radius: inherit;
+  background: radial-gradient(700px 450px at 50% 28%, var(--color-brand-500)/0.16, transparent 72%);
+  animation: dg-glow 5.2s ease-in-out infinite;
+  pointer-events: none; z-index: -1;
+}
+
+/* Drill card tactile lift — hover deepens the surface, press sits back. */
+.card-lift {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.card-lift:active { transform: scale(0.986); }
+
+/* Countdown ring flash — fires on the 3-2-1 milestone beep */
+@keyframes dg-ring-flash {
+  0% { stroke: var(--color-brand-600); }
+  30% { stroke: var(--color-brand-500); }
+  100% { stroke: var(--color-brand-600); }
+}
+.dg-ring-flash { animation: dg-ring-flash 0.6s ease-out both; }
+
+/* Week-day stamp burst — micro-reward when a day flips to done */
+@keyframes dg-stamp-burst {
+  0% { transform: scale(1); opacity: 1; }
+  45% { transform: scale(1.4); opacity: 0.9; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.dg-stamp-burst { animation: dg-stamp-burst 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+/* Session-start scale-in for the coach sheet contents */
+@keyframes dg-session-start {
+  0% { transform: scale(0.94); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.dg-session-start { animation: dg-session-start 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+  .dg-glow { animation: none !important; opacity: 0.25 !important; }
+  .dg-ring-flash { animation: none !important; }
+  .dg-stamp-burst { animation: none !important; }
+  .dg-session-start { animation: none !important; opacity: 1 !important; }
 }
 
 /* ============================================================

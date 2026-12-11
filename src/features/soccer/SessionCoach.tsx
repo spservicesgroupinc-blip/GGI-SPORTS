@@ -84,9 +84,11 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
   const [trained, setTrained] = useState(0);
   const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
   const [logged, setLogged] = useState(false);
+  const [ringFlash, setRingFlash] = useState(false);
 
   const deadlineRef = useRef(0);
   const lastBeepRef = useRef(Number.POSITIVE_INFINITY);
+  const flashRef = useRef(false);
   const audioRef = useRef<AudioContext | null>(null);
   const idxRef = useRef(0);
   const loggedRef = useRef(false);
@@ -162,6 +164,13 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
       if (sec <= 3 && sec >= 1 && sec < lastBeepRef.current) {
         lastBeepRef.current = sec;
         beep(880, 0.12);
+        // Flash the brand ring on every milestone beep — a visible tick
+        // that lands exactly with the audible one.
+        if (!flashRef.current) {
+          flashRef.current = true;
+          setRingFlash(true);
+          setTimeout(() => { setRingFlash(false); flashRef.current = false; }, 600);
+        }
       }
       if (left <= 0) advance();
     };
@@ -319,7 +328,8 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
   /* ---------- Run ---------- */
   return (
     <Sheet onClose={() => { setRunning(false); setPhase('done'); }} label={`Session in progress: ${habit.title}`}>
-      <div className="sticky top-0 bg-canvas/95 backdrop-blur-sm -mx-5 px-5 pt-1 pb-2 z-10 flex items-center justify-between">
+      <div className="dg-session-start space-y-6">
+        <div className="sticky top-0 bg-canvas/95 backdrop-blur-sm -mx-5 px-5 pt-1 pb-2 z-10 flex items-center justify-between">
         <span className="text-xs font-bold uppercase tracking-[0.18em] text-brand-text pt-2">
           {habit.title}
         </span>
@@ -364,6 +374,7 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
               strokeDashoffset={CIRC * (1 - progress)}
               // 200ms linear matches the 200ms tick — the samples chain into a
               // continuous sweep instead of a stepped one.
+              className={`dg-tb ${ringFlash ? 'dg-ring-flash' : ''}`}
               style={{ transition: 'stroke-dashoffset 200ms linear' }}
             />
           </svg>
@@ -427,6 +438,7 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
         >
           {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
+      </div>
       </div>
     </Sheet>
   );

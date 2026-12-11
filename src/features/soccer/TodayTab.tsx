@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, Check, Lock, Minus, PartyPopper, Pencil, Plus, Trophy, X } from 'lucide-react';
 import {
   DAY_LABELS, todayKey, weekKeys, parseKey,
@@ -31,6 +31,10 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
   const week = useMemo(() => weekKeys(new Date()), []);
   const stamped = week.map(k => (data.logs[k]?.length || 0) > 0);
   const stampCount = stamped.filter(Boolean).length;
+  // Track the previous stamp map so a day that just flipped to done can
+  // burst once — a tiny earned moment on an already busy row.
+  const prevStampedRef = useRef(stamped);
+  useEffect(() => { prevStampedRef.current = stamped; }, [stamped]);
   const GOAL = 4;
   const weekComplete = stampCount >= GOAL;
   const streak = useMemo(() => currentWeeklyStreak(data.logs), [data.logs]);
@@ -212,7 +216,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                   aria-label={`${dayName}: ${stamped[i] ? 'stamped' : isFuture ? 'upcoming' : 'not stamped yet'}`}
                   className={`h-[52px] rounded-xl flex flex-col items-center justify-center gap-0.5 transition-colors ${
                     stamped[i]
-                      ? 'bg-brand-700 text-white'
+                      ? `bg-brand-700 text-white ${stamped[i] && !prevStampedRef.current[i] ? 'dg-stamp-burst' : ''}`
                       : isFuture
                         ? 'bg-sunken/60 text-muted'
                         : isToday
