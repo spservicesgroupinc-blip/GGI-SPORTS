@@ -1,14 +1,27 @@
 import { useState } from 'react';
 import { Check, ChevronRight, Clock, MapPin } from 'lucide-react';
+import { logoPaths, logoSlant } from '../clubLogo';
+
+export function ClubLogo({ className = '' }: { className?: string }) {
+  return (
+    <svg className={'ggi-logo ' + className} viewBox="0 0 152 58" width="76" height="29" aria-hidden="true">
+      <g transform={logoSlant}>
+        {logoPaths.map(({ x, color, path }) =>
+          <path key={x} transform={`translate(${x} 0)`} fill={color} d={path} />
+        )}
+      </g>
+    </svg>
+  );
+}
 
 export function FooterMark() {
-  return <img className="footer-mark" src="/club/ggi-mark.svg" alt="" width="34" height="13" />;
+  return <ClubLogo className="footer-mark" />;
 }
 
 export function ClubMark() {
   return (
-    <span className="club-mark" aria-label="GGI Youth Sports">
-      <strong>GGI</strong><span>Youth<br />Sports</span>
+    <span className="club-mark" role="img" aria-label="GGI Youth Sports">
+      <ClubLogo /><span>Youth<br />Sports</span>
     </span>
   );
 }

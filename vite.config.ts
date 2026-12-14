@@ -10,7 +10,7 @@ export default defineConfig({
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/ggi-mark.svg'],
+        includeAssets: ['training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/ggi-mark.svg', 'icons/*.png', 'pwa-icon.svg'],
         // privacy/terms/support are picked up by the default precache glob;
         // listing them here too produced duplicate precache entries.
         manifest: {
@@ -19,7 +19,7 @@ export default defineConfig({
           short_name: 'GGI Sports',
           description: 'Games, practices, town chat, and team mascots for the GGI club',
           lang: 'en',
-          theme_color: '#EA580C',
+          theme_color: '#101C31',
           background_color: '#FAFAF8',
           display: 'standalone',
           orientation: 'portrait',

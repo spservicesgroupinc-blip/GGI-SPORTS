@@ -254,7 +254,7 @@
 .demo-playback button:active { background: #ffffff18; border-radius: 50%; }
 .training-poster img { right: -13%; }
 .poster-copy .training-kicker { letter-spacing: .07em; font-size: 11px; gap: 7px; }
-.poster-copy .kit-stripes { width: 15px; height: 11px; }
+.poster-copy .ggi-logo { width: 46px; height: auto; color: #fffaf0; }
 @media (max-width: 382px) {
   .training-tabs button { padding: 0 7px; gap: 5px; }
   .training-poster img { right: -20%; }

@@ -24,15 +24,18 @@
   z-index: 3;
   flex: none;
 }
-.club-mark { display: flex; gap: 8px; align-items: center; text-transform: uppercase; }
-.club-mark strong { font: 34px/1 Anton, Impact, sans-serif; transform: skew(-9deg); color: var(--color-brand-text); }
-.club-mark span { font: 14px/1 Anton, Impact, sans-serif; letter-spacing: .035em; }
+.ggi-logo { display: block; flex: none; height: auto; }
+.club-mark { display: flex; gap: 6px; align-items: center; text-transform: uppercase; color: #101c31; }
+.club-mark .ggi-logo { width: 74px; }
+.club-mark span { font: 13px/1 Anton, Impact, sans-serif; letter-spacing: .035em; }
+:root[data-theme="dark"] :is(.club-mark,.footer-mark) { color: #fffaf0; }
 .footer-mark {
   display: block;
   margin: 10px auto 0;
   width: 34px;
   height: 13px;
-  opacity: .8;
+  color: #101c31;
+  opacity: .72;
   pointer-events: none;
 }
 .club-bottom { flex: none; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
@@ -190,6 +193,8 @@
 .club-dock button[aria-current] { color: var(--pitch); background: var(--accent); }
 .club-dock button > span { font-size: 11px; }
 @media (max-width: 370px) {
+  .club-bar .club-mark .ggi-logo { width: 65px; }
+  .club-bar .club-mark span { font-size: 12px; }
   .club-bar { gap: 4px; padding-inline: 12px; }
   .club-town select { width: 132px; padding-inline: 20px; }
   .club-town svg:first-child { left: 0; }
@@ -251,9 +256,9 @@
   margin-left: 6cqw;
   font: min(16cqw, 8svh) / 1 Anton, Impact, sans-serif;
   text-transform: uppercase;
-  transform: rotate(-5deg) skew(-7deg);
+  transform: rotate(-5deg);
 }
-.login-cover strong { font-weight: 400; letter-spacing: -.025em; }
+.login-cover .ggi-logo { width: 2.37em; color: #fffaf0; }
 .login-stars { color: var(--accent); display: flex; align-items: center; gap: .06em; }
 .login-stars svg { width: .15em; height: .15em; fill: currentColor; }
 .login-stars svg:nth-child(2) { width: .2em; height: .2em; }

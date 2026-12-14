@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Calendar, House, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
-import { EventTicket, FooterMark } from './components/ClubUI';
+import { ClubMark, EventTicket, FooterMark } from './components/ClubUI';
 import './club.css';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
@@ -515,10 +515,7 @@ export default function App() {
       {/* Sidebar - Desktop */}
       <aside className="hidden md:flex w-64 bg-surface/80 backdrop-blur-md border-r border-stroke/60 flex-col shrink-0">
         <div className="p-6 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 rotate-[-4deg] shadow-brand flex items-center justify-center">
-             <span className="font-extrabold text-white text-lg">G</span>
-          </div>
-          <span className="font-extrabold text-ink tracking-tight text-lg">Youth Sports</span>
+          <ClubMark />
         </div>
 
         <div className="px-4 pb-4 border-b border-stroke">

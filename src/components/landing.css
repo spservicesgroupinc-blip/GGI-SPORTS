@@ -16,16 +16,10 @@
   align-items: center;
   padding: max(10px, env(safe-area-inset-top)) var(--gutter) 10px;
 }
-.landing .club-mark strong { color: var(--pitch); font-size: 38px; }
+:root .landing .club-mark { color: #101c31; }
+.landing .club-mark .ggi-logo { width: 90px; }
 .landing .club-mark span { font-size: 16px; }
-.landing .club-mark::before {
-  content: '';
-  display: block;
-  height: 32px;
-  width: 12px;
-  transform: skew(-9deg);
-  background: linear-gradient(90deg,var(--accent) 40%,transparent 40% 60%,var(--accent) 60%);
-}
+.landing-end .footer-mark { color: #fffaf0; }
 .landing-header a {
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 import { useState, type InputHTMLAttributes } from 'react';
 import { Eye, EyeOff, LockKeyhole, Star, UserRound } from 'lucide-react';
+import { ClubLogo } from './ClubUI';
 
 type Poster = 'sprint' | 'team' | 'stadium' | 'jersey' | 'celebrate';
 
@@ -11,7 +12,7 @@ export function AccountPoster({ image }: { image: Poster }) {
         <span className="login-stars" aria-hidden="true">
           <Star /><Star /><Star />
         </span>
-        <strong>GGI</strong>
+        <ClubLogo />
         <span className="login-ribbon">Youth Sports</span>
       </h1>
     </header>

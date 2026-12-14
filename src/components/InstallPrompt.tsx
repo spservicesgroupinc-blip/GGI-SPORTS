@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Share, Plus, X } from 'lucide-react';
+import { Share, Plus, X } from 'lucide-react';
 
 interface BIPEvent extends Event {
   prompt: () => Promise<void>;
@@ -69,9 +69,7 @@ export default function InstallPrompt({ visible }: { visible: boolean }) {
       className="md:hidden fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom)+100px)] z-40 animate-rise-in"
     >
       <div className="mx-auto max-w-md bg-surface/95 backdrop-blur-md border border-stroke/60 rounded-2xl shadow-float pl-3 pr-2 py-2 flex items-center gap-2">
-        <span className="w-9 h-9 rounded-full bg-brand-100 max-[365px]:hidden flex items-center justify-center shrink-0">
-          <Download className="w-4 h-4 text-brand-600" />
-        </span>
+        <img src="/icons/icon-192.png" alt="" width="40" height="40" className="rounded-[10px] max-[365px]:hidden shrink-0" />
         {deferred ? (
           <>
             <p className="flex-1 min-w-0 text-sm font-semibold text-ink leading-tight">

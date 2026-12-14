@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FB923C"/>
-      <stop offset="1" stop-color="#C2410C"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="url(#bg)"/>
-  <circle cx="385" cy="64" r="24" fill="#ffffff" opacity="0.28"/>
-  <text x="256" y="268" font-family="Segoe UI, system-ui, sans-serif" font-weight="800" font-size="205" fill="#ffffff" text-anchor="middle" dominant-baseline="middle">GGI</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="ink" x2=".64" y2="1"><stop stop-color="#213654"/><stop offset=".6" stop-color="#101c31"/><stop offset="1" stop-color="#091222"/></linearGradient></defs><rect width="512" height="512" fill="url(#ink)"/><path d="M85 0h75L45 512h-75Zm104 0h23L97 512H74Z" fill="#fff" opacity=".035"/><path d="M451 0h75L411 512h-75Zm-50 0h23L309 512h-23Z" fill="#fff" opacity=".025"/><g color="#fffaf0" transform="translate(42 174.3421052631579) scale(2.8157894736842106)"><g transform="matrix(1 0 -.225 1 14.5 0)"><path transform="translate(0 0)" fill="#ffad21" d="M0 1H8V57H0Z"/><path transform="translate(13 0)" fill="#ff6219" d="M0 1H12V57H0Z"/><path transform="translate(31 0)" fill="currentColor" d="M20 0C34 0 39 6 39 18V21H24V17Q24 12 19.5 12T15 17V41Q15 46 19.5 46T24 41V36H19V25H39V57H29L28 53Q24 58 15 58Q0 58 0 41V18Q0 0 20 0Z"/><path transform="translate(75 0)" fill="currentColor" d="M20 0C34 0 39 6 39 18V21H24V17Q24 12 19.5 12T15 17V41Q15 46 19.5 46T24 41V36H19V25H39V57H29L28 53Q24 58 15 58Q0 58 0 41V18Q0 0 20 0Z"/><path transform="translate(120 0)" fill="currentColor" d="M0 1H16V57H0Z"/></g></g></svg>

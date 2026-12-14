@@ -5,6 +5,7 @@ import GuideTab from './GuideTab';
 import TrainingWalkthrough from './TrainingWalkthrough';
 import './training.css';
 import SessionCoach from './SessionCoach';
+import { ClubLogo } from '../../components/ClubUI';
 import { HABITS, drillById, type HabitId } from './data';
 import {
   loadLocal, saveLocal, scheduleSync, syncFromBackend,
@@ -93,7 +94,7 @@ export default function SoccerTracker() {
               <section className="training-poster">
                 <img src="/training/pitch.webp" alt="" fetchPriority="high" />
                 <div className="poster-copy">
-                  <p className="training-kicker"><i className="kit-stripes" /> GGI Youth Sports</p>
+                  <p className="training-kicker"><ClubLogo /><span className="sr-only">GGI </span>Youth Sports</p>
                   <h1 className="training-type">Soccer <span>Training</span></h1>
                   <button className="training-start press" onClick={() => next ? setSessionHabit(next.id) : setTab('today')}>
                     {next ? <><Play fill="currentColor" size={16} /> Start session</> : <><CalendarCheck2 size={18} /> View progress</>}

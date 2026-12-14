@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 16" fill="#898989">
-  <g transform="translate(3 1) skewX(-10)">
-    <path d="M0 0h2v14H0zm4 0h2v14H4z"/>
-    <path id="g" d="M13 0q5 0 5 5h-4V4a1 1 0 0 0-2 0v6a1 1 0 0 0 2 0V9h-1V6h5v8h-2l-.5-1Q15 14 12 14q-4 0-4-5V5q0-5 5-5Z"/>
-    <use href="#g" x="11.5"/>
-    <path d="M31 0h4v14h-4z"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 58" color="#101c31"><g transform="matrix(1 0 -.225 1 14.5 0)"><path transform="translate(0 0)" fill="#ffad21" d="M0 1H8V57H0Z"/><path transform="translate(13 0)" fill="#ff6219" d="M0 1H12V57H0Z"/><path transform="translate(31 0)" fill="currentColor" d="M20 0C34 0 39 6 39 18V21H24V17Q24 12 19.5 12T15 17V41Q15 46 19.5 46T24 41V36H19V25H39V57H29L28 53Q24 58 15 58Q0 58 0 41V18Q0 0 20 0Z"/><path transform="translate(75 0)" fill="currentColor" d="M20 0C34 0 39 6 39 18V21H24V17Q24 12 19.5 12T15 17V41Q15 46 19.5 46T24 41V36H19V25H39V57H29L28 53Q24 58 15 58Q0 58 0 41V18Q0 0 20 0Z"/><path transform="translate(120 0)" fill="currentColor" d="M0 1H16V57H0Z"/></g></svg>

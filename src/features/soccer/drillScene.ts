@@ -1,4 +1,5 @@
 import { add, joint, mix, mul, poseAt, radius, sub, type Kind, type V } from './drillMotion';
+import { logoPaths } from '../../clubLogo';
 
 type Paint = string | CanvasGradient;
 type Point = [number, number];
@@ -37,6 +38,21 @@ export function createScene(canvas: HTMLCanvasElement, kind: Kind) {
     base+size(v)*((v[2]*ca-v[0]*sa)*se-v[1]*ce)];
   const factor = canvas.width / width;
   ctx.setTransform(factor,0,0,factor,0,0);
+
+  const badge = logoPaths.map(part => ({ ...part, shape: new Path2D(part.path) }));
+  function drawBadge(x: number, y: number, w: number) {
+    ctx.save();
+    ctx.translate(x-w/2,y-w*29/152);
+    ctx.scale(w/152,w/152);
+    ctx.transform(1,0,-.225,1,14.5,0);
+    for (const { x: offset, color, shape } of badge) {
+      ctx.fillStyle = color === 'currentColor' ? '#fffaf0' : color;
+      ctx.translate(offset,0);
+      ctx.fill(shape);
+      ctx.translate(-offset,0);
+    }
+    ctx.restore();
+  }
 
   function oval([x,y]: Point, rx: number, ry: number, color: Paint, rotation = 0) {
     ctx.beginPath();
@@ -139,10 +155,7 @@ export function createScene(canvas: HTMLCanvasElement, kind: Kind) {
     ctx.font = 'italic 900 8px system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (let x=-8;x<width;x+=72) {
-      ctx.fillStyle = '#fc7920';
-      ctx.fillRect(x,horizon-12,26,12);
-      ctx.fillStyle = '#101d30';
-      ctx.fillText('GGI',x+13,horizon-3);
+      drawBadge(x+13,horizon-6,23);
       ctx.fillStyle = '#ffffff';
       ctx.fillText('SPORTS',x+48,horizon-3);
     }
@@ -284,8 +297,8 @@ export function createScene(canvas: HTMLCanvasElement, kind: Kind) {
       ctx.font = '900 '+Math.round(scale*(facing < 0 ? .195 : .134))+'px system-ui, sans-serif';
       ctx.fillStyle = '#122039';
       ctx.fillText('10',0,scale*.083);
-      ctx.font = '900 '+Math.round(scale*.071)+'px system-ui, sans-serif';
-      ctx.fillText('GGI',0,-scale*.07);
+      ctx.fillRect(-scale*.093,-scale*.136,scale*.186,scale*.08);
+      drawBadge(0,-scale*.096,scale*.155);
       ctx.restore();
       disk(add(chest,mul(up,.062)),.087,'#172034');
       limb(neck,add(chest,mul(up,.075)),.064,.06,skin);
