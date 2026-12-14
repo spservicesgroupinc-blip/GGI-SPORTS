@@ -2,6 +2,7 @@ import { useState, useEffect, type FormEvent } from 'react';
 import { gasAuth } from '../services/gasService';
 import { ArrowRight, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
 import SetupFlow from './SetupFlow';
+import LandingPage from './LandingPage';
 import { AccountPoster, NameField, PasswordField } from './AccountUI';
 
 interface LoginProps {
@@ -10,8 +11,13 @@ interface LoginProps {
   sessionExpired?: boolean;
 }
 
+function publicPage() {
+  if (window.location.hash === '#signup') return 'signup';
+  if (window.location.hash === '#signin') return 'signin';
+  return 'landing';
+}
+
 export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
-  const [isRegistering, setIsRegistering] = useState(false);
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +25,24 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   const [accountDeleted, setAccountDeleted] = useState(
     () => localStorage.getItem('ggi_account_deleted') === '1'
   );
+  const [page, setPage] = useState(() => sessionExpired || accountDeleted ? 'signin' : publicPage());
+
+  useEffect(() => {
+    const navigate = () => {
+      // Registration establishes a session before the avatar choice.
+      if (gasAuth.isAuthenticated()) {
+        onLogin(gasAuth.getRole());
+        return;
+      }
+      setPage(publicPage());
+      setAccountDeleted(false);
+      setError(null);
+      setPassword('');
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', navigate);
+    return () => window.removeEventListener('hashchange', navigate);
+  }, [onLogin]);
 
   useEffect(() => {
     if (accountDeleted) localStorage.removeItem('ggi_account_deleted');
@@ -48,10 +72,12 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
     }
   };
 
+  if (page === 'landing') return <LandingPage />;
+
   return (
     <main className="club-login">
-      {isRegistering ? (
-        <SetupFlow onDone={onLogin} onExitToSignIn={() => setIsRegistering(false)} />
+      {page === 'signup' ? (
+        <SetupFlow onDone={onLogin} onExitToSignIn={() => { window.location.hash = 'signin'; }} />
       ) : (
         <>
           <AccountPoster image="sprint" />
@@ -85,12 +111,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
             </form>
             <p className="login-switch">
               New to GGI?
-              <button type="button" disabled={isLoading} onClick={() => {
-                setIsRegistering(true);
-                setAccountDeleted(false);
-                setError(null);
-                setPassword('');
-              }}>Create Account</button>
+              <button type="button" disabled={isLoading} onClick={() => { window.location.hash = 'signup'; }}>Create Account</button>
             </p>
           </section>
         </>
@@ -98,6 +119,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
 
       <footer>
         <nav aria-label="Club information">
+          <a href="#club">About GGI</a>
           <a href="/privacy.html">Privacy</a>
           <a href="/terms.html">Terms</a>
           <a href="/support.html">Support</a>

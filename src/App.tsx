@@ -173,6 +173,7 @@ export default function App() {
 
   useEffect(() => {
     const handleUnauthorized = () => {
+      window.history.replaceState(null, '', '#signin');
       // Only a mid-session expiry deserves the "session expired" banner —
       // Profile's own sign-out/delete flows route to Login deliberately.
       if (authedRef.current) setSessionExpired(true);
@@ -298,6 +299,8 @@ export default function App() {
   const unreadInboxCount = unreadMessagesCount + unreadDirectMessagesCount;
 
   const handleLoginSuccess = (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => {
+    window.history.replaceState(null, '', window.location.href.split('#')[0]);
+    window.scrollTo(0, 0);
     setIsAuthenticated(true);
     setUserRole(role || gasAuth.getRole());
     setActiveTown(gasAuth.getActiveTown());
@@ -385,6 +388,7 @@ export default function App() {
     // Start revocation while the session token is still available.
     void fetchFromGas('logout', {}, { silent: true });
     gasAuth.logout();
+    window.history.replaceState(null, '', '#signin');
     setEvents([]);
     setMessages([]);
     setDirectMessages([]);

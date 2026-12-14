@@ -355,7 +355,7 @@
   text-align: center;
 }
 .club-login nav { border-top: 1px solid var(--color-stroke); font-size: 13px; }
-.club-login nav a { padding: 12px; min-height: 44px; font-weight: 700; }
+.club-login nav a { padding: 12px clamp(5px, 2vw, 10px); min-height: 44px; font-weight: 700; }
 .club-login :is(nav a, .login-switch button, .login-help):active { text-decoration: underline; }
 .setup-progress, .setup-progress li, .setup-actions {
   display: flex;

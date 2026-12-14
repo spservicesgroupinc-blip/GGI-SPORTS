@@ -1,0 +1,152 @@
+/* Fixed print colors match the club posters in either appearance mode. */
+.landing {
+  --paper: #fff6e7;
+  --gutter: 6%;
+  container-type: inline-size;
+  max-width: 500px;
+  margin-inline: auto;
+  color: var(--pitch);
+  background: var(--paper);
+  line-height: 1.55;
+  overflow: clip;
+}
+.landing-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) var(--gutter) 10px;
+}
+.landing .club-mark strong { color: var(--pitch); font-size: 38px; }
+.landing .club-mark span { font-size: 16px; }
+.landing .club-mark::before {
+  content: '';
+  display: block;
+  height: 32px;
+  width: 12px;
+  transform: skew(-9deg);
+  background: linear-gradient(90deg,var(--accent) 40%,transparent 40% 60%,var(--accent) 60%);
+}
+.landing-header a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.landing-hero, .landing-end { background: var(--pitch); color: var(--paper); }
+.landing-photo { position: relative; }
+.landing-photo img { display: block; width: 100%; }
+.landing-photo::after {
+  content: '';
+  position: absolute;
+  inset: 57% 0 -1px;
+  background: linear-gradient(0deg,var(--pitch) 0%,transparent 37%),
+    linear-gradient(22deg,var(--pitch) 16%,transparent 57%);
+}
+.landing-copy {
+  position: relative;
+  margin-top: -6cqw;
+  padding: 0 var(--gutter) 9cqw;
+}
+.landing-copy h1 {
+  transform: rotate(-3deg) skewX(-8deg);
+  transform-origin: 0 100%;
+  font-size: 15.2cqw;
+  line-height: 1.04;
+  letter-spacing: -.012em;
+}
+.landing-play {
+  position: absolute;
+  width: 16cqw;
+  right: 5%;
+  top: 3cqw;
+  color: var(--accent);
+  transform: rotate(9deg);
+}
+.landing-copy p {
+  margin: 4cqw 0 6cqw;
+  max-width: 32ch;
+  font-size: clamp(15px,4.3cqw,19px);
+  font-weight: 500;
+}
+.landing .landing-signup {
+  justify-content: space-between;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 24px;
+  font-size: 17px;
+}
+.landing-signup svg { stroke-width: 2.5; }
+.landing a:active { opacity: .8; }
+.landing-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding-block: 13px;
+  background: var(--accent);
+  text-transform: uppercase;
+  font: 5.5cqw/1.15 Anton, Impact, sans-serif;
+  letter-spacing: .03em;
+}
+.landing-strip svg { width: 7cqw; height: 7cqw; stroke-width: 4; }
+.landing-story { padding: 12cqw var(--gutter) 9cqw; }
+.landing-story h2, .landing-end h2 { margin-block: 4cqw; font-size: 11.8cqw; line-height: 1.06; }
+.landing-story p + p { margin-top: 14px; }
+.landing-story strong { font-weight: 800; }
+.landing-story p:last-child strong { white-space: nowrap; }
+.landing-story p:not(.club-label), .landing-rules p {
+  font-size: clamp(15px,4.1cqw,18px);
+  font-weight: 500;
+}
+.landing-rules .club-art { border-radius: 0; padding: 9cqw var(--gutter); }
+.landing-rules .club-art img { object-position: 68% center; }
+.landing-rules h2 { font-size: 11cqw; line-height: 1; transform: skewX(-8deg); }
+.landing-rules ol { counter-reset: rule; padding: 3cqw var(--gutter) 7cqw; }
+.landing-rules li {
+  position: relative;
+  padding: 6cqw 0 6cqw 14cqw;
+  counter-increment: rule;
+}
+.landing-rules li + li { border-top: 1px dashed color-mix(in srgb,var(--pitch) 40%,transparent); }
+.landing-rules li::before {
+  content: counter(rule,decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  font: 8.6cqw/1 Anton, Impact, sans-serif;
+  color: var(--color-brand-700);
+  transform: skewX(-8deg);
+}
+.landing-rules h3 { font-size: 6.6cqw; margin-bottom: 8px; }
+.landing-end {
+  text-align: center;
+  padding: 10cqw var(--gutter) max(18px,env(safe-area-inset-bottom));
+}
+.landing-stars { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.landing-stars svg { fill: var(--accent); color: var(--accent); width: 18px; }
+.landing-stars svg:nth-child(2) { width: 24px; }
+.landing-end h2 { font-size: 17cqw; transform: skewX(-8deg); }
+.landing-end p { font-size: 15px; }
+.landing-end ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 10px 0 24px;
+  font-size: clamp(13px,3.5cqw,16px);
+  font-weight: 700;
+}
+.landing-end li + li::before { content: '·'; color: var(--accent); margin: 0 1.15cqw; }
+.landing-member { display: block; padding: 18px 0; font-size: 14px; }
+.landing-member strong { color: var(--accent); }
+.landing-end nav {
+  display: flex;
+  justify-content: center;
+  border-top: 1px solid color-mix(in srgb,var(--paper) 20%,transparent);
+}
+.landing-end nav a { font-size: 13px; padding: 14px; }
+@media (max-height: 660px) {
+  .landing-header { padding-block: max(5px,env(safe-area-inset-top)) 5px; }
+  .landing-copy h1 { font-size: 13cqw; }
+  .landing-copy p { margin: 2cqw 0 4cqw; font-size: 15px; }
+  .landing .landing-signup { min-height: 50px; }
+}
