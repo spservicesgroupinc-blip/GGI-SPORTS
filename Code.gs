@@ -11,10 +11,9 @@
  *      Execute as: Me        Who has access: Anyone
  * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
  *    into the frontend .env.local as NEXT_PUBLIC_GAS_WEB_APP_URL.
- * 6. AVATAR BUILDER (optional): Project Settings -> Script Properties ->
+ * 6. SELFIE GENERATION (optional): Project Settings -> Script Properties ->
  *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-...).
- *    Without it, everything else works; Profile -> Avatar Studio will
- *    show a friendly "not configured" message instead.
+ *    Ready-made avatars work without an API key.
  *
  * The app self-heals on first request: doPost calls setupSheets(),
  * so missing tabs or headers are repaired automatically at runtime.
@@ -55,6 +54,7 @@ const MAX_CHAT_RETURN = 100;
 const MAX_DM_RETURN = 200;
 
 const AVATAR_FOLDER_NAME = "GGI Avatars";
+const PRESET_AVATARS = ["tiger", "panda", "fox", "koala", "panther", "bunny"];
 const AVATAR_MODEL = "google/gemini-2.5-flash-image";
 
 const AVATAR_STYLES = {
@@ -128,12 +128,11 @@ function diagnose() {
       }
     }
   }
-  if (!PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY")) {
-    problems.push("Avatar builder: OPENROUTER_API_KEY Script Property is missing. Set it in Project Settings -> Script Properties.");
-  }
-  const message = problems.length === 0
+  const selfiesEnabled = !!PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY");
+  const message = (problems.length === 0
     ? "All good — every sheet and header checks out."
-    : "Problems found:\n\n" + problems.join("\n");
+    : "Problems found:\n\n" + problems.join("\n")) +
+    "\n\nSelfie generation is " + (selfiesEnabled ? "enabled." : "off. Ready-made avatars are available.");
   Logger.log(message);
   try {
     SpreadsheetApp.getUi().alert("GGI Sports Diagnostics", message, SpreadsheetApp.getUi().ButtonSet.OK);
@@ -419,6 +418,9 @@ function doPost(e) {
         break;
       case "deleteAccount":
         data = deleteAccount(userId);
+        break;
+      case "setPresetAvatar":
+        data = setPresetAvatar_(userId, payload.presetId);
         break;
       case "generateAvatar":
         data = generateAvatar(payload, userId);
@@ -999,13 +1001,22 @@ function registerForEvent(eventId, userId) {
 }
 
 /* ============================================================
-   Avatar Builder — Photo -> Kid-Friendly Avatar via OpenRouter
+   Avatar Studio — built-in mascots and optional selfie generation
    ============================================================ */
+
+function setPresetAvatar_(userId, presetId) {
+  if (PRESET_AVATARS.indexOf(presetId) === -1) {
+    throw new Error("Choose one of the ready-made avatars.");
+  }
+  const url = "/club/" + presetId + ".webp";
+  replaceAvatar_(userId, url);
+  return { url: url };
+}
 
 function generateAvatar(payload, userId) {
   const apiKey = PropertiesService.getScriptProperties().getProperty("OPENROUTER_API_KEY");
   if (!apiKey) {
-    throw new Error("Avatar builder isn't configured yet. Ask the club admin to add an OPENROUTER_API_KEY in the Apps Script settings.");
+    throw new Error("Selfie generation is off. Choose a ready-made avatar instead.");
   }
   if (!payload || !payload.image) {
     throw new Error("No photo was provided.");
@@ -1063,26 +1074,23 @@ function generateAvatar(payload, userId) {
   if (!bytes) throw new Error("Avatar service didn't return an image. Try again.");
 
   const fileUrl = storeAvatarFile_(userId, bytes);
-  const previousUrl = saveAvatarUrl_(userId, fileUrl);
-
-  if (previousUrl && previousUrl !== fileUrl) {
-    try {
-      const oldFileId = extractDriveFileId_(previousUrl);
-      if (oldFileId) DriveApp.getFileById(oldFileId).setTrashed(true);
-    } catch (e) { /* file already gone */ }
-  }
+  replaceAvatar_(userId, fileUrl);
   return { url: fileUrl, style: styleKey };
 }
 
 function resetAvatar(userId) {
-  const oldUrl = saveAvatarUrl_(userId, "");
-  if (oldUrl) {
+  replaceAvatar_(userId, "");
+  return { success: true };
+}
+
+function replaceAvatar_(userId, url) {
+  const oldUrl = saveAvatarUrl_(userId, url);
+  if (oldUrl && oldUrl !== url) {
     try {
       const fileId = extractDriveFileId_(oldUrl);
       if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
     } catch (e) { /* file already gone */ }
   }
-  return { success: true };
 }
 
 function normalizeImageDataUrl_(image, mimeType) {

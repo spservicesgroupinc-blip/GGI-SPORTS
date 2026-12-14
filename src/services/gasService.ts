@@ -93,7 +93,8 @@ export async function callGas(payload: any, retryCount = 0) {
     // The backend throws "LOCK_TIMEOUT: …" when another execution held the
     // script lock — retry with backoff instead of surfacing a scary error to a kid.
     const msg = error instanceof Error ? error.message : String(error);
-    if (msg.startsWith('LOCK_TIMEOUT') && retryCount < 2) {
+    // Generation may already have been billed before the sheet lock failed.
+    if (payload.action !== 'generateAvatar' && msg.startsWith('LOCK_TIMEOUT') && retryCount < 2) {
       await new Promise(r => setTimeout(r, 500 * (retryCount + 1) + Math.floor(Math.random() * 300)));
       return callGas(payload, retryCount + 1);
     }
@@ -196,7 +197,7 @@ export const gasAuth = {
   getRole: () => currentRole,
   getFullName: () => currentFullName || 'Member',
   getAvatarUrl: () => currentAvatarUrl || '',
-  /** Keeps the in-memory + persisted avatar in sync after generation/reset. */
+  /** Keep the in-memory and persisted profile pictures in sync. */
   setAvatarUrl: (url: string) => {
     currentAvatarUrl = url || null;
     persistSession();

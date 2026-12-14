@@ -122,8 +122,7 @@ export default function Profile({ onSignOut, onLeaveTown }: ProfileProps) {
             <MemberAvatar name={gasAuth.getFullName()} src={avatarUrl} />
           </section>
 
-          {/* Avatar Studio — selfie → generated avatar */}
-          <AvatarBuilder onAvatarChange={setAvatarUrl} />
+          <AvatarBuilder currentUrl={avatarUrl} onAvatarChange={setAvatarUrl} />
 
           {saved && (
             <div role="status" className="animate-pop-in px-4 py-3 bg-success/10 rounded-2xl flex items-center gap-2 text-success-text text-sm font-semibold">

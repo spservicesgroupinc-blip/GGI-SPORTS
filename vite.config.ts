@@ -17,7 +17,7 @@ export default defineConfig({
           id: '/',
           name: 'GGI Youth Sports',
           short_name: 'GGI Sports',
-          description: 'Games, practices, town chat, and AI avatars for the GGI club',
+          description: 'Games, practices, town chat, and team mascots for the GGI club',
           lang: 'en',
           theme_color: '#EA580C',
           background_color: '#FAFAF8',

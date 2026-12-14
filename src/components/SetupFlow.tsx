@@ -149,9 +149,9 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
           <div className="setup-welcome animate-rise-in">
             <div className="club-label">{town} club</div>
             <h2 className="club-display" ref={heading} tabIndex={-1}>You're in, {fullName.trim().split(' ')[0]}<em>!</em></h2>
-            <p className="setup-description">Give your teammates a face to look for on the roster.</p>
+            <p className="setup-description">Pick a free team mascot for your profile. No photo needed.</p>
             <button type="button" onClick={() => onDone(role, { initialView: 'profile' })} className="club-action press">
-              <Sparkles size={20} /> Build my avatar
+              <Sparkles size={20} /> Choose my avatar
             </button>
             <button type="button" onClick={() => onDone(role, { initialView: 'dashboard' })} className="club-link press">
               Skip for now

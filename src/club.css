@@ -501,9 +501,10 @@
 .member-pass .club-display { margin: 10px 0; font-size: clamp(26px,8cqw,36px); }
 .member-pass .club-avatar { height: clamp(72px,24cqw,104px); width: clamp(72px,24cqw,104px); font-size: 36px; background: var(--pitch); color: white; border: 3px solid white; }
 .avatar-studio { border-bottom: 1px solid var(--color-stroke); padding-bottom: 22px; }
+.avatar-studio .club-action:disabled { background: var(--color-sunken); color: var(--color-body-text); box-shadow: none; }
 .avatar-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px 10px; margin-top: 16px; }
 .avatar-options button { display: flex; flex-direction: column; gap: 6px; align-items: center; position: relative; font-weight: 700; font-size: 12px; }
-.avatar-options img { width: 100%; aspect-ratio: 1; border-radius: 14px; }
+.avatar-options img { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
 .avatar-options [aria-pressed=true] { color: var(--color-brand-text); }
 .avatar-options [aria-pressed=true] img { outline: 3px solid var(--accent); outline-offset: 1px; }
 .avatar-options svg { position: absolute; top: 5px; right: 5px; width: 24px; height: 24px; padding: 4px; color: var(--pitch); border-radius: 50%; background: var(--accent); }

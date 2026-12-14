@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Wand2, Loader2, RefreshCw, Trash2, Sparkles, Camera, Check } from 'lucide-react';
+import { Wand2, Loader2, Trash2, PawPrint, Camera, Check } from 'lucide-react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
+
+// These IDs match PRESET_AVATARS in Code.gs and the bundled images in public/club.
+const MASCOTS = ['tiger', 'panda', 'fox', 'koala', 'panther', 'bunny'].map(key => ({
+  key, label: key[0].toUpperCase() + key.slice(1), url: '/club/' + key + '.webp',
+}));
 
 /* Avatar styles — the menu kids pick from. Keys must match AVATAR_STYLES in Code.gs. */
 const STYLES: { key: string; label: string }[] = [
@@ -22,6 +27,7 @@ const LOADING_LINES = [
 ];
 
 interface AvatarBuilderProps {
+  currentUrl: string;
   onAvatarChange: (url: string) => void;
 }
 
@@ -55,187 +61,176 @@ async function processPhoto(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.85);
 }
 
-export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
-  const currentUrl = gasAuth.getAvatarUrl();
+type Action = 'setPresetAvatar' | 'generateAvatar' | 'resetAvatar';
 
+export default function AvatarBuilder({ currentUrl, onAvatarChange }: AvatarBuilderProps) {
+  const savedMascot = MASCOTS.find(m => m.url === currentUrl);
+  const [selfie, setSelfie] = useState(false);
+  const [presetId, setPresetId] = useState(savedMascot?.key ?? MASCOTS[0].key);
+  const [style, setStyle] = useState(STYLES[0].key);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [style, setStyle] = useState<string>('cartoon');
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [busy, setBusy] = useState<Action | 'processing' | null>(null);
+  const [error, setError] = useState('');
   const [loadingLine, setLoadingLine] = useState(LOADING_LINES[0]);
-  const [error, setError] = useState<string | null>(null);
-  const [isRemoving, setIsRemoving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const generating = busy === 'generateAvatar';
+  const selected = selfie ? style : presetId;
+  const alreadySaved = savedMascot?.key === presetId;
 
-  // Playful rotating loading copy while the model works
   useEffect(() => {
-    if (!isGenerating) return;
+    if (!generating) return;
     let i = 0;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       i = (i + 1) % LOADING_LINES.length;
       setLoadingLine(LOADING_LINES[i]);
     }, 2200);
-    return () => clearInterval(t);
-  }, [isGenerating]);
+    return () => clearInterval(timer);
+  }, [generating]);
+
+  const changeMode = (useSelfie: boolean) => {
+    if (busy || selfie === useSelfie) return;
+    setSelfie(useSelfie);
+    setPhotoUrl(null);
+    setError('');
+  };
 
   const pickPhoto = async (file: File | undefined) => {
-    if (!file) return;
-    setError(null);
+    if (!file || busy) return;
+    setError('');
+    setBusy('processing');
     try {
       setPhotoUrl(await processPhoto(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't load that photo.");
+    } finally {
+      setBusy(null);
     }
   };
 
-  const generate = async () => {
-    if (!photoUrl || isGenerating) return;
-    setIsGenerating(true);
-    setError(null);
+  const save = async (action: Action) => {
+    if (busy || (action === 'generateAvatar' && (!selfie || !photoUrl))) return;
+    const token = gasAuth.getToken();
+    setBusy(action);
+    setError('');
     try {
-      const res = await fetchFromGas('generateAvatar', { image: photoUrl, mimeType: 'image/jpeg', style });
-      const url = (res as any)?.url;
-      if (!url) throw new Error('The avatar service returned nothing. Try again.');
+      const payload = action === 'setPresetAvatar' ? { presetId }
+        : action === 'generateAvatar' ? { image: photoUrl, mimeType: 'image/jpeg', style }
+        : {};
+      const result = await fetchFromGas(action, payload);
+      if (token !== gasAuth.getToken()) return;
+      const url = action === 'resetAvatar' ? '' : result?.url;
+      if (action !== 'resetAvatar' && (!url || typeof url !== 'string')) {
+        throw new Error("Couldn't save your avatar. Please try again.");
+      }
       gasAuth.setAvatarUrl(url);
       onAvatarChange(url);
       setPhotoUrl(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
-      const raw = err instanceof Error ? err.message : 'Avatar generation failed.';
-      setError(
-        raw === 'unauthorized'
-          ? 'Session expired — sign in again.'
-          : raw
-      );
+      const message = err instanceof Error ? err.message : "Couldn't update your avatar.";
+      if (message === 'Unknown action: setPresetAvatar') {
+        setError('The club server needs an update before it can save mascots. Your avatar is unchanged.');
+      } else if (action === 'generateAvatar' && message.startsWith('LOCK_TIMEOUT')) {
+        setError("We couldn't confirm the save. Check your profile before generating another avatar.");
+      } else {
+        setError(message);
+      }
     } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  const remove = async () => {
-    if (isRemoving) return;
-    setIsRemoving(true);
-    setError(null);
-    try {
-      await fetchFromGas('resetAvatar');
-      gasAuth.setAvatarUrl('');
-      onAvatarChange('');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't remove the avatar.");
-    } finally {
-      setIsRemoving(false);
+      setBusy(null);
     }
   };
 
   return (
     <section className="avatar-studio">
       <h2 className="club-display">Avatar Studio</h2>
-      <p className="text-sm text-body-text mt-2">Pick a style and turn your selfie into a club avatar.</p>
-      {!isGenerating && (
-        <div className="avatar-options" role="group" aria-label="Avatar style examples">
-          {STYLES.map(s => (
-            <button type="button" key={s.key} onClick={() => setStyle(s.key)}
-              aria-pressed={style === s.key} className="press">
-              <img src={'/club/' + s.key + '.webp'} alt="" loading="lazy" />
-              {style === s.key && <Check size={18} strokeWidth={3} />}
-              {s.label}
+      <div role="group" aria-label="Avatar type" className="club-tabs mt-3">
+        <button type="button" disabled={!!busy} aria-pressed={!selfie} onClick={() => changeMode(false)}>
+          <PawPrint size={17} /> Ready-made
+        </button>
+        <button type="button" disabled={!!busy} aria-pressed={selfie} onClick={() => changeMode(true)}>
+          <Camera size={17} /> Selfie
+        </button>
+      </div>
+      <p className="text-sm text-body-text mt-3">
+        {selfie ? 'Optional. Pick a style for your selfie. The club pays for each AI avatar.'
+          : 'Pick a free mascot. No photo needed.'}
+      </p>
+      {generating ? (
+        <div role="status" className="mt-5 flex flex-col items-center text-center py-6 animate-pop-in">
+          <Wand2 className="w-10 h-10 text-brand-600 animate-float" />
+          <p className="text-base font-bold text-ink mt-5">{loadingLine}</p>
+          <p className="text-sm text-body-text mt-1 flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" /> Making your avatar…
+          </p>
+        </div>
+      ) : (
+        <div className="avatar-options" role="group" aria-label={selfie ? 'Selfie styles' : 'Team mascots'}>
+          {(selfie ? STYLES : MASCOTS).map(({ key, label }) => (
+            <button type="button" key={key} disabled={!!busy}
+              onClick={() => {
+                setError('');
+                if (selfie) setStyle(key);
+                else setPresetId(key);
+              }}
+              aria-pressed={selected === key} className="press">
+              <img src={'/club/' + key + '.webp'} alt="" width="256" height="256" />
+              {selected === key && <Check size={18} strokeWidth={3} />}
+              {label}
             </button>
           ))}
         </div>
       )}
-
-      {error && (
-        <div role="alert" className="mt-4 px-4 py-3 bg-danger/10 rounded-2xl text-sm text-danger-text flex items-start gap-2">
-          <Sparkles className="w-4 h-4 shrink-0 mt-0.5" />
-          <span className="flex-1">{error}</span>
+      {error && <p role="alert" className="mt-4 px-4 py-3 bg-danger/10 rounded-2xl text-sm text-danger-text">{error}</p>}
+      {!selfie ? (
+        <div className="mt-4">
+          {currentUrl && !savedMascot && (
+            <p className="text-sm text-body-text mb-2">Saving a mascot will remove your custom avatar.</p>
+          )}
+          <button type="button" className="press club-action w-full" disabled={!!busy || alreadySaved}
+            onClick={() => save('setPresetAvatar')}>
+            {busy === 'setPresetAvatar' ? <><Loader2 size={18} className="animate-spin" /> Saving…</>
+              : alreadySaved ? <><Check size={18} /> Avatar saved</> : 'Save avatar'}
+          </button>
+        </div>
+      ) : !generating && (
+        <div className="mt-4">
+          {photoUrl ? (
+            <>
+              <div className="flex items-center gap-4">
+                <img src={photoUrl} alt="Your chosen photo" className="w-16 h-16 rounded-2xl object-cover" />
+                <button type="button" disabled={!!busy} onClick={() => { setPhotoUrl(null); setError(''); }}
+                  className="press text-sm font-bold text-body-text min-h-[44px]">
+                  Choose a different photo
+                </button>
+              </div>
+              <p className="text-sm text-body-text my-3">Generating sends your photo to OpenRouter and replaces your avatar.</p>
+              <button type="button" disabled={!!busy} onClick={() => save('generateAvatar')} className="press club-action w-full">
+                <Wand2 size={18} /> Generate from selfie
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" disabled={!!busy} onClick={() => fileInputRef.current?.click()} className="press club-action w-full">
+                {busy === 'processing' ? <><Loader2 size={18} className="animate-spin" /> Preparing photo…</>
+                  : <><Camera size={18} /> Take or pick a selfie</>}
+              </button>
+              <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden
+                onChange={e => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }}
+                aria-label="Choose a photo for your avatar" />
+            </>
+          )}
         </div>
       )}
-
-      {isGenerating ? (
-        /* Loading state — playful, layout-stable */
-        <div className="mt-5 flex flex-col items-center text-center py-6 animate-pop-in">
-          <div className="w-24 h-24 rounded-3xl bg-surface shadow-float flex items-center justify-center relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-tr from-brand-300/40 via-transparent to-brand-100 animate-pulse" />
-            <Wand2 className="w-10 h-10 text-brand-600 animate-float relative" />
-          </div>
-          <p className="text-base font-bold text-ink mt-5">{loadingLine}</p>
-          <p className="text-sm text-body-text mt-1 flex items-center gap-2">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Usually takes ~15 seconds
+      {!generating && (
+        <div className="mt-2 flex items-center gap-3">
+          <p className="text-xs text-muted leading-relaxed flex-1" role="status">
+            {currentUrl ? 'Your avatar is visible to club members.' : 'Club members will see your avatar.'}
           </p>
-        </div>
-      ) : photoUrl ? (
-        /* Step 2: picked photo + style picker */
-        <div className="mt-5 animate-rise-in">
-          <div className="flex items-center gap-4">
-            <img
-              src={photoUrl}
-              alt="Your chosen photo"
-              className="w-20 h-20 rounded-3xl object-cover shadow-soft shrink-0"
-            />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-ink">{STYLES.find(s => s.key === style)?.label}</p>
-              <button
-                onClick={() => setPhotoUrl(null)}
-                className="press mt-1.5 text-sm font-semibold text-muted hover:text-ink min-h-[44px]"
-              >
-                Choose a different photo
-              </button>
-            </div>
-          </div>
-
-          <button
-            onClick={generate}
-            className="press mt-5 w-full min-h-[48px] bg-brand-700 hover:bg-brand-600 text-white rounded-full text-base font-bold shadow-brand flex items-center justify-center gap-2"
-          >
-            <Wand2 className="w-5 h-5" /> Make my avatar
-          </button>
-        </div>
-      ) : (
-        /* Step 1: pick a photo (or remix current avatar) */
-        <div className="mt-5 animate-rise-in">
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="press club-action w-full"
-          >
-            {currentUrl ? <RefreshCw size={18} /> : <Camera size={18} />}
-            {currentUrl ? 'Choose a new selfie' : 'Take or pick a selfie'}
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => pickPhoto(e.target.files?.[0])}
-            className="sr-only"
-            aria-label="Choose a photo for your avatar"
-          />
-
           {currentUrl && (
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <div className="flex-1 flex items-center gap-3 min-w-0">
-                <img
-                  src={currentUrl}
-                  alt="Your current avatar"
-                  className="w-12 h-12 rounded-full object-cover shadow-soft shrink-0 bg-surface"
-                  referrerPolicy="no-referrer"
-                />
-                <span className="text-sm font-semibold text-success-text flex items-center gap-1.5 min-w-0">
-                  <Check className="w-4 h-4 shrink-0" /> Avatar live
-                </span>
-              </div>
-              <button
-                onClick={remove}
-                disabled={isRemoving}
-                className="press min-h-[44px] px-4 rounded-full bg-surface border border-danger/30 text-danger text-sm font-bold flex items-center gap-2 disabled:opacity-50 shrink-0"
-              >
-                {isRemoving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
-                Remove
-              </button>
-            </div>
-          )}
-
-          {!currentUrl && (
-            <p className="text-xs text-muted mt-3 px-1 leading-relaxed">
-              Use a clear photo of yourself. Your avatar will be visible to other club members.
-            </p>
+            <button type="button" onClick={() => save('resetAvatar')} disabled={!!busy}
+              className="press min-h-[44px] px-2 text-danger-text text-sm font-bold flex items-center gap-2">
+              {busy === 'resetAvatar' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+              Remove
+            </button>
           )}
         </div>
       )}
