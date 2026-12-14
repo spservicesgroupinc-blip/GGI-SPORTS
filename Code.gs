@@ -38,8 +38,8 @@ const HEADERS = {
   [SHEETS.REGISTRATIONS]: ["id", "eventId", "userId", "timestamp"],
   [SHEETS.SESSIONS]: ["token", "userId", "expiresAt"],
   [SHEETS.SETTINGS]: ["key", "value"],
-  [SHEETS.MESSAGES]: ["id", "userId", "fullName", "text", "timestamp", "town"],
-  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp"],
+  [SHEETS.MESSAGES]: ["id", "userId", "fullName", "text", "timestamp", "town", "reactions"],
+  [SHEETS.DIRECT_MESSAGES]: ["id", "fromUserId", "toUserId", "text", "timestamp", "reactions"],
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
@@ -269,7 +269,7 @@ function getDb() {
 function setupSheets(force) {
   const ss = getDb();
   const cache = CacheService.getScriptCache();
-  if (!force && cache.get("SCHEMA_OK") === "1") {
+  if (!force && cache.get("SCHEMA_REACTIONS_V1") === "1") {
     return ss;
   }
 
@@ -297,7 +297,7 @@ function setupSheets(force) {
   }
 
   if (!needsRepair) {
-    cache.put("SCHEMA_OK", "1", SCHEMA_CACHE_SEC);
+    cache.put("SCHEMA_REACTIONS_V1", "1", SCHEMA_CACHE_SEC);
     return ss;
   }
 
@@ -332,7 +332,7 @@ function setupSheets(force) {
     }
   });
 
-  cache.put("SCHEMA_OK", "1", SCHEMA_CACHE_SEC);
+  cache.put("SCHEMA_REACTIONS_V1", "1", SCHEMA_CACHE_SEC);
   return ss;
 }
 
@@ -411,7 +411,10 @@ function doPost(e) {
         data = getMessages(town);
         break;
       case "sendMessage":
-        data = sendMessage(payload.text, userId, payload.fullName, town);
+        data = sendMessage(payload.text, userId, payload.fullName, town, payload.clientId);
+        break;
+      case "reactToMessage":
+        data = reactToMessage_(userId, payload);
         break;
       case "updateProfile":
         data = updateProfile(userId, payload.fullName);
@@ -438,10 +441,10 @@ function doPost(e) {
         data = getAllDirectMessages(userId);
         break;
       case "sendDirectMessage":
-        data = sendDirectMessage(userId, payload.targetUserId, payload.text);
+        data = sendDirectMessage(userId, payload.targetUserId, payload.text, payload.clientId);
         break;
       case "pollData":
-        data = pollData(userId, town);
+        data = pollData(userId, town, payload.messagesOnly === true);
         break;
       case "getSoccerData":
         data = getSoccerData(userId);
@@ -815,6 +818,7 @@ function deleteAccount(userId) {
     deleteRowsWhere_(ss.getSheetByName(SHEETS.DIRECT_MESSAGES), function (row) {
       return String(row[1]) === uid || String(row[2]) === uid;
     });
+    removeMemberReactions_(ss.getSheetByName(SHEETS.MESSAGES), 7, uid);
     deleteRowsWhere_(ss.getSheetByName(SHEETS.SOCCER_LOGS), function (row) { return String(row[0]) === uid; });
 
     return { avatarUrl: avatarUrl, tokenCacheKeys: tokenCacheKeys };
@@ -1147,6 +1151,64 @@ function extractDriveFileId_(url) {
    Chat & Direct Messages
    ============================================================ */
 
+function messageRow_(sheet, id) {
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return 0;
+  const cell = sheet.getRange(2, 1, count, 1).createTextFinder(id)
+    .matchEntireCell(true).matchCase(true).useRegularExpression(false).findNext();
+  return cell ? cell.getRow() : 0;
+}
+
+// A retry after a lost response must reuse the original ID, even for identical emoji.
+function messageId_(userId, clientId) {
+  if (!clientId) return generateId();
+  if (typeof clientId !== "string" || !/^[a-f0-9]{32}$/.test(clientId)) {
+    throw new Error("Invalid message ID.");
+  }
+  return userId + "_" + clientId;
+}
+
+function reactToMessage_(userId, payload) {
+  const id = String(payload.messageId || "");
+  const emoji = payload.emoji;
+  if (!id || id.length > 100 || ["", "❤️", "👍", "😂", "🔥", "👏", "⚽"].indexOf(emoji) < 0) {
+    throw new Error("Choose a reaction from the menu.");
+  }
+  return withLock_(function () {
+    const ss = getDb();
+    const direct = payload.direct === true;
+    const sheet = ss.getSheetByName(direct ? SHEETS.DIRECT_MESSAGES : SHEETS.MESSAGES);
+    const row = messageRow_(sheet, id);
+    if (!row) throw new Error("Message unavailable.");
+    const col = direct ? 6 : 7;
+    const record = sheet.getRange(row, 1, 1, col).getValues()[0];
+    if (direct) {
+      if (String(record[1]) !== userId && String(record[2]) !== userId) throw new Error("Message unavailable.");
+    } else {
+      const town = String(record[5] || "").trim();
+      const users = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
+      const i = findRowIndex_(users, 0, userId);
+      if (i < 0 || (town && (town !== payload.town || parseJsonArray_(users[i][5]).indexOf(town) < 0))) {
+        throw new Error("Message unavailable.");
+      }
+    }
+    const reactions = parseJsonArray_(record[col - 1]).filter(r => r.userId !== userId);
+    if (emoji) reactions.push({ userId: userId, emoji: emoji });
+    sheet.getRange(row, col).setValue(JSON.stringify(reactions));
+    return { reactions: reactions };
+  }, 5000);
+}
+
+function removeMemberReactions_(sheet, col, userId) {
+  if (!sheet || sheet.getLastRow() <= 1) return;
+  const rows = sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getValues();
+  rows.forEach(function (row, i) {
+    const reactions = parseJsonArray_(row[0]);
+    const kept = reactions.filter(r => r.userId !== userId);
+    if (kept.length !== reactions.length) sheet.getRange(i + 2, col).setValue(JSON.stringify(kept));
+  });
+}
+
 function getMessages(town, usersDataOpt) {
   const ss = getDb();
   const sheet = ss.getSheetByName(SHEETS.MESSAGES);
@@ -1164,7 +1226,7 @@ function getMessages(town, usersDataOpt) {
   }
 
   const startRow = Math.max(2, lastRow - MAX_CHAT_SCAN_ROWS + 1);
-  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
+  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 7).getValues();
   const townLower = town ? String(town).trim().toLowerCase() : "";
 
   const messages = [];
@@ -1180,14 +1242,16 @@ function getMessages(town, usersDataOpt) {
       fullName: userMap[uid] || String(data[i][2]),
       text: String(data[i][3]),
       timestamp: normalizeIso_(data[i][4]),
-      town: rowTown
+      town: rowTown,
+      reactions: parseJsonArray_(data[i][6])
     });
   }
   return messages.reverse();
 }
 
-function sendMessage(text, userId, fullName, town) {
-  const message = String(text || "").trim().slice(0, 1000);
+function sendMessage(text, userId, fullName, town, clientId) {
+  const message = String(text || "").trim();
+  if (message.length > 1000) throw new Error("Message is too long.");
   if (!message) throw new Error("Message can't be empty.");
   const cleanTown = String(town || "").trim().slice(0, 60);
 
@@ -1200,7 +1264,8 @@ function sendMessage(text, userId, fullName, town) {
     const idx = findRowIndex_(usersData, 0, userId);
     if (idx !== -1) name = String(usersData[idx][1]);
 
-    const newId = generateId();
+    const newId = messageId_(userId, clientId);
+    if (clientId && messageRow_(sheet, newId)) return { id: newId };
     sheet.appendRow([
       newId,
       userId,
@@ -1222,7 +1287,7 @@ function getDirectMessages(userId1, userId2) {
   const u1 = String(userId1);
   const u2 = String(userId2);
   const startRow = Math.max(2, lastRow - MAX_CHAT_SCAN_ROWS + 1);
-  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 5).getValues();
+  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
   const messages = [];
 
   for (let i = data.length - 1; i >= 0 && messages.length < MAX_DM_RETURN; i--) {
@@ -1234,6 +1299,7 @@ function getDirectMessages(userId1, userId2) {
         fromUserId: fromId,
         toUserId: toId,
         text: String(data[i][3]),
+        reactions: parseJsonArray_(data[i][5]),
         timestamp: normalizeIso_(data[i][4])
       });
     }
@@ -1249,7 +1315,7 @@ function getAllDirectMessages(userId) {
 
   const uid = String(userId);
   const startRow = Math.max(2, lastRow - MAX_CHAT_SCAN_ROWS + 1);
-  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 5).getValues();
+  const data = sheet.getRange(startRow, 1, lastRow - startRow + 1, 6).getValues();
   const messages = [];
 
   for (let i = data.length - 1; i >= 0 && messages.length < MAX_DM_RETURN; i--) {
@@ -1261,6 +1327,7 @@ function getAllDirectMessages(userId) {
         fromUserId: fromId,
         toUserId: toId,
         text: String(data[i][3]),
+        reactions: parseJsonArray_(data[i][5]),
         timestamp: normalizeIso_(data[i][4])
       });
     }
@@ -1268,8 +1335,9 @@ function getAllDirectMessages(userId) {
   return messages.reverse();
 }
 
-function sendDirectMessage(userId, targetUserId, text) {
-  const message = String(text || "").trim().slice(0, 1000);
+function sendDirectMessage(userId, targetUserId, text, clientId) {
+  const message = String(text || "").trim();
+  if (message.length > 1000) throw new Error("Message is too long.");
   if (!message) throw new Error("Message can't be empty.");
   const target = String(targetUserId || "").trim();
   if (!target) throw new Error("Recipient is missing.");
@@ -1278,13 +1346,17 @@ function sendDirectMessage(userId, targetUserId, text) {
     const ss = getDb();
     const sheet = getOrCreateSheet_(ss, SHEETS.DIRECT_MESSAGES);
 
-    const newId = generateId();
+    const newId = messageId_(userId, clientId);
+    if (clientId && messageRow_(sheet, newId)) return { id: newId };
     sheet.appendRow([newId, userId, target, sanitizeCell_(message), new Date().toISOString()]);
     return { id: newId };
   }, 5000);
 }
 
-function pollData(userId, town) {
+function pollData(userId, town, messagesOnly) {
+  if (messagesOnly) {
+    return { messages: getMessages(town), directMessages: getAllDirectMessages(userId) };
+  }
   const ss = getDb();
   const usersSheet = ss.getSheetByName(SHEETS.USERS);
   const usersData = usersSheet ? usersSheet.getDataRange().getValues() : [];

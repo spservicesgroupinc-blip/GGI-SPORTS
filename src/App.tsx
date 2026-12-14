@@ -11,6 +11,7 @@ import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
 import CreateEventSheet from './components/CreateEventSheet';
 import Chat from './components/Chat';
+import { useOutbox, type DM, type TownMessage } from './components/useOutbox';
 import Dashboard from './components/Dashboard';
 import Profile from './components/Profile';
 import DirectMessages from './components/DirectMessages';
@@ -49,8 +50,9 @@ export default function App() {
   const [sessionExpired, setSessionExpired] = useState(false);
 
   const [events, setEvents] = useState<any[]>([]);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [directMessages, setDirectMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<TownMessage[]>([]);
+  const [directMessages, setDirectMessages] = useState<DM[]>([]);
+  const inbox = useOutbox(activeTown, messages, directMessages);
   const [members, setMembers] = useState<any[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [selectedEventUrlId, setSelectedEventUrlId] = useState<string | null>(null);
@@ -177,6 +179,10 @@ export default function App() {
       // Only a mid-session expiry deserves the "session expired" banner —
       // Profile's own sign-out/delete flows route to Login deliberately.
       if (authedRef.current) setSessionExpired(true);
+      setMessages([]);
+      setDirectMessages([]);
+      setMembers([]);
+      setActiveToast(null);
       setIsAuthenticated(false);
       setView('dashboard');
     };
@@ -193,12 +199,14 @@ export default function App() {
   authedRef.current = isAuthenticated;
 
   const pollState = useRef({ inFlight: false, queued: false, seq: 0 });
-  const loadData = async (opts?: { force?: boolean }) => {
-    if (!isAuthenticated || !activeTown) return;
+  const loadData = async (opts?: { force?: boolean; messagesOnly?: boolean }) => {
+    const town = activeTownRef.current;
+    const token = gasAuth.getToken();
+    if (!token || !town) return;
     const state = pollState.current;
     if (state.inFlight) {
       // Never stack polls: a slow backend response would otherwise let the
-      // 15-second timer pile up requests (and lock waits) on top of each other.
+      // refresh timer pile up requests on top of each other.
       // A forced refresh (after a write or a town switch) runs once when the
       // current request finishes instead of being silently dropped.
       if (opts?.force) state.queued = true;
@@ -206,22 +214,21 @@ export default function App() {
     }
     state.inFlight = true;
     const seq = ++state.seq;
-    const town = activeTown;
     try {
-      const data = await fetchFromGas('pollData', { town });
+      const data = await fetchFromGas('pollData', { town, messagesOnly: opts?.messagesOnly });
       // Discard stale responses: switching towns while a poll is in flight
       // must not overwrite the new town's events/chat with the old town's.
-      if (seq !== state.seq || town !== activeTownRef.current) return;
+      if (seq !== state.seq || town !== activeTownRef.current || token !== gasAuth.getToken()) return;
       if (data) {
-        setEvents(data.events || []);
+        if (data.events) setEvents(data.events);
         setMessages(data.messages || []);
         setDirectMessages(data.directMessages || []);
-        setMembers(data.members || []);
+        if (data.members) setMembers(data.members);
       }
       setIsStale(false);
       setLastUpdated(Date.now());
     } catch (err) {
-      if (seq === state.seq && town === activeTownRef.current) {
+      if (seq === state.seq && town === activeTownRef.current && token === gasAuth.getToken()) {
         console.error('Failed to poll data:', err);
         setIsStale(true);
       }
@@ -235,21 +242,36 @@ export default function App() {
   };
 
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
     if (isAuthenticated && activeTown) {
+      setMessages([]);
+      setMembers([]);
       setIsLoadingEvents(true);
       loadData({ force: true }).finally(() => {
         setIsLoadingEvents(false);
       });
-      interval = setInterval(() => {
-        loadData();
-      }, 15000);
     }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, activeTown]);
+
+  const inInbox = view === 'inbox';
+  useEffect(() => {
+    if (!isAuthenticated || !activeTown) return;
+    let lastFull = Date.now();
+    const refresh = () => {
+      if (document.hidden || pollState.current.inFlight) return;
+      const messagesOnly = inInbox && Date.now() - lastFull < 15000;
+      if (!messagesOnly) lastFull = Date.now();
+      void loadData({ messagesOnly });
+    };
+    if (inInbox) refresh();
+    const interval = setInterval(refresh, inInbox ? 4000 : 15000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('online', refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('online', refresh);
+    };
+  }, [isAuthenticated, activeTown, inInbox]);
 
   // Organizer/admin delete. Lets the error bubble so the confirm control can
   // show a recoverable message, and updates the board without a full reload.
@@ -294,7 +316,7 @@ export default function App() {
   };
 
   const unreadEventsCount = events.filter(e => !seenEventIds.includes(e.id)).length;
-  const unreadMessagesCount = messages.filter(m => !seenMessageIds.includes(m.id)).length;
+  const unreadMessagesCount = messages.filter(m => m.userId !== gasAuth.getUserId() && !seenMessageIds.includes(m.id)).length;
   const unreadDirectMessagesCount = directMessages.filter(m => m.toUserId === gasAuth.getUserId() && !seenDirectMessageIds.includes(m.id)).length;
   const unreadInboxCount = unreadMessagesCount + unreadDirectMessagesCount;
 
@@ -585,11 +607,12 @@ export default function App() {
               </header>
             )}
             {inboxTab === 'chat' ? (
-              <Chat key={activeTown} members={members} messages={messages} isLoading={isLoadingEvents} onRefresh={loadData} />
+              <Chat key={activeTown} members={members} messages={inbox.townMessages} isLoading={isLoadingEvents} actions={inbox.actions} />
             ) : (
               <DirectMessages
-                onBack={() => setView('dashboard')}
-                directMessages={directMessages}
+                key={activeTown}
+                actions={inbox.actions}
+                directMessages={inbox.directMessages}
                 members={members}
                 markDMsAsSeen={markDMsAsSeen}
                 seenMessageIds={seenDirectMessageIds}

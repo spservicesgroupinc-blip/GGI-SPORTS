@@ -81,7 +81,7 @@ export async function callGas(payload: any, retryCount = 0) {
     }
 
     if (!result.success) {
-      if (result.error === 'unauthorized') {
+      if (result.error === 'unauthorized' && payload.token && payload.token === gasAuth.getToken()) {
         gasAuth.logout();
         window.dispatchEvent(new Event('gas-unauthorized'));
       }

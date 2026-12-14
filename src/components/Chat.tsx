@@ -1,216 +1,198 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, X } from 'lucide-react';
+import { gasAuth } from '../services/gasService';
 import { MemberAvatar } from './ClubUI';
-import React, { useState, useEffect, useRef } from 'react';
-import { Send, Loader2, ArrowLeft, AlertCircle } from 'lucide-react';
-import { fetchFromGas, gasAuth } from '../services/gasService';
-
-interface Message {
-  id: string;
-  userId: string;
-  fullName: string;
-  text: string;
-  timestamp: string;
-}
+import MessageComposer, { cheers } from './MessageComposer';
+import type { MessageActions, Reaction, TownMessage } from './useOutbox';
+import './messages.css';
 
 interface ChatProps {
-  onBack?: () => void;
-  members: { id: string; avatarUrl?: string }[];
-  messages: Message[];
+  members: { id: string; fullName: string; avatarUrl?: string }[];
+  messages: TownMessage[];
   isLoading: boolean;
-  onRefresh: () => void;
-  key?: string | null;
+  actions: MessageActions;
+  recipient?: string;
 }
 
-export default function Chat({ onBack, members, messages, isLoading, onRefresh }: ChatProps) {
-  const [inputText, setInputText] = useState('');
-  const [isSending, setIsSending] = useState(false);
-  const [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [retryText, setRetryText] = useState<string | null>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-  const reduceMotion = useRef(
-    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+const reactions = ['❤️', '👍', '😂', '🔥', '👏', '⚽'];
+const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' });
+const day = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' });
+const emojiOnly = /^(?:(?:\p{Extended_Pictographic}|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3)(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u;
 
-  const currentUserId = gasAuth.getUserId() || '';
+function stamp(time: number) {
+  if (!Number.isFinite(time)) return '';
+  const date = new Date(time);
+  return (date.toDateString() === new Date().toDateString() ? 'Today' : day.format(date)) + ' · ' + clock.format(date);
+}
 
-  // Filter out optimistic messages that are now in the real messages list
-  const activeMessages = [...messages, ...optimisticMessages].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
-  // Deduplicate by ID
-  const uniqueMessages = Array.from(new Map(activeMessages.map(m => [m.id, m])).values());
-
-  useEffect(() => {
-    if (messages.length > 0) {
-      setOptimisticMessages(prev => prev.filter(optMsg => !messages.some(m => m.id === optMsg.id || (m.text === optMsg.text && m.userId === optMsg.userId && Math.abs(Date.parse(m.timestamp) - Date.parse(optMsg.timestamp)) < 5000))));
+// iOS moves the visual viewport when the software keyboard opens.
+function usePhoneViewport() {
+  useLayoutEffect(() => {
+    const shell = document.querySelector<HTMLElement>('.club-shell');
+    const viewport = window.visualViewport;
+    if (!shell || !viewport) return;
+    function resize() {
+      if (!shell || !viewport || viewport.scale !== 1) return;
+      const typing = document.activeElement?.closest('.composer');
+      const fit = typing && window.innerHeight - viewport.height > 80;
+      shell.style.height = fit ? viewport.height + 'px' : '';
+      shell.style.transform = fit ? 'translateY(' + viewport.offsetTop + 'px)' : '';
+      shell.classList.toggle('chat-keyboard', !!fit);
     }
-  }, [messages]);
-
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth' });
-  }, [uniqueMessages.at(-1)?.id]);
-
-  const send = async (textToSend: string, tempId: string) => {
-    try {
-      await fetchFromGas('sendMessage', { text: textToSend, fullName: gasAuth.getFullName() });
-      setSendError(null);
-      setRetryText(null);
-      onRefresh();
-    } catch (err) {
-      console.error('Failed to send message:', err);
-      // Put message back if failed
-      setOptimisticMessages(prev => prev.filter(m => m.id !== tempId));
-      setInputText(textToSend);
-      setSendError("Message didn't send — your draft is saved below.");
-      setRetryText(textToSend);
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || isSending) return;
-
-    const textToSend = inputText;
-    setInputText('');
-    setIsSending(true);
-
-    const tempId = 'temp-' + Date.now();
-    const tempMsg: Message = {
-      id: tempId,
-      userId: currentUserId,
-      fullName: gasAuth.getFullName(),
-      text: textToSend,
-      timestamp: new Date().toISOString()
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    document.addEventListener('focusin', resize);
+    document.addEventListener('focusout', resize);
+    resize();
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      document.removeEventListener('focusin', resize);
+      document.removeEventListener('focusout', resize);
+      shell.style.height = '';
+      shell.style.transform = '';
+      shell.classList.remove('chat-keyboard');
     };
+  }, []);
+}
 
-    setOptimisticMessages(prev => [...prev, tempMsg]);
-    await send(textToSend, tempId);
-  };
+export default function Chat({ members, messages, isLoading, actions, recipient }: ChatProps) {
+  const userId = gasAuth.getUserId() || '';
+  const town = gasAuth.getActiveTown();
+  const [choice, setChoice] = useState('');
+  const [showLatest, setShowLatest] = useState(false);
+  const feed = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const lastId = messages.at(-1)?.id;
+  const selected = messages.find(m => m.id === choice);
+  const people = new Map(members.map(m => [m.id, m]));
+  usePhoneViewport();
 
-  const handleRetry = async () => {
-    if (!retryText || isSending) return;
-    const textToSend = retryText;
-    setIsSending(true);
-    setSendError(null);
-    setRetryText(null);
-    setInputText('');
-    const tempId = 'temp-' + Date.now();
-    setOptimisticMessages(prev => [...prev, {
-      id: tempId,
-      userId: currentUserId,
-      fullName: gasAuth.getFullName(),
-      text: textToSend,
-      timestamp: new Date().toISOString()
-    }]);
-    await send(textToSend, tempId);
-  };
+  function scrollToEnd() {
+    following.current = true;
+    if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
+    setShowLatest(false);
+  }
+
+  useLayoutEffect(() => {
+    if (following.current) scrollToEnd();
+    else setShowLatest(true);
+  }, [lastId, isLoading]);
+
+  useLayoutEffect(() => {
+    const list = feed.current;
+    if (!list) return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    if (list.firstElementChild) observer.observe(list.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
+
+  function displayed(msg: TownMessage): Reaction[] {
+    const all = msg.reactions ?? [];
+    const local = actions.changes[msg.id];
+    if (!local || local.failed) return all;
+    const others = all.filter(r => r.userId !== userId);
+    return local.emoji ? [...others, { userId, emoji: local.emoji }] : others;
+  }
+
+  function react(msg: TownMessage, value: string) {
+    const remove = displayed(msg).some(r => r.userId === userId && r.emoji === value);
+    setChoice('');
+    actions.react(msg.id, remove ? '' : value, !!recipient);
+  }
 
   return (
-    <div className="flex flex-col flex-1 min-h-0">
-      <header className="chat-audience">
-        {onBack && (
-          <button
-            onClick={onBack}
-            aria-label="Back"
-            title="Back"
-            className="p-3 -ml-2 text-body-text hover:text-ink transition-colors bg-sunken hover:bg-stroke rounded-full md:hidden flex items-center justify-center shrink-0"
-          >
-            <ArrowLeft className="w-6 h-6" />
-          </button>
-        )}
-        <h2 className="sr-only">Town chat</h2>
-        <span className="flex-1 text-xs text-body-text font-semibold">
-          Visible to everyone in {gasAuth.getActiveTown() || 'your town'}
-        </span>
-      </header>
-
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {isLoading ? (
-          // Layout-matched bubble skeletons (STA-02)
-          <div className="space-y-4 max-w-3xl mx-auto">
-            {[0, 1, 2, 3, 4].map(i => (
-              <div key={i} className={`flex flex-col ${i % 2 === 0 ? 'items-start' : 'items-end'}`}>
-                <div className="skeleton h-3 w-24 mb-1 px-1" />
-                <div className={`skeleton h-14 rounded-2xl ${i % 2 === 0 ? 'rounded-tl-sm' : 'rounded-tr-sm'}`} style={{ width: `${45 + ((i * 17) % 35)}%` }} />
+    <section className="conversation" aria-label={recipient ? 'Direct conversation' : 'Town chat'}>
+      {!recipient && <p className="chat-audience">Everyone in {town} can see this chat</p>}
+      <div className="thread-frame">
+        <div className="thread-feed" ref={feed} role="log" aria-label="Messages" aria-live="polite"
+          onScroll={e => {
+            const el = e.currentTarget;
+            following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 65;
+            if (following.current) setShowLatest(false);
+          }}>
+          <div className="thread-content">
+            {!messages.length && (isLoading ? (
+              <div aria-label="Loading messages" className="space-y-4">
+                <div className="skeleton h-10 w-1/2 rounded-full" />
+                <div className="skeleton h-10 w-2/3 rounded-full ml-auto" />
+              </div>
+            ) : (
+              <div className="empty-thread">
+                <img src="/club/panda.webp" alt="" width="68" height="68" />
+                <strong>Say hi to {recipient ? 'your teammate' : 'the team'}!</strong>
+                <span>Try a sticker or send a 👋</span>
               </div>
             ))}
-          </div>
-        ) : uniqueMessages.length === 0 ? (
-          <div className="text-center mt-12 px-6 animate-pop-in">
-            <div className="w-16 h-16 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
-              <Send className="w-7 h-7 text-brand-600 -rotate-12" />
-            </div>
-            <p className="text-body-text mt-5 text-base max-w-xs mx-auto">No messages yet — say hi to your {gasAuth.getActiveTown() || ''} teammates!</p>
-          </div>
-        ) : (
-          <div className="max-w-3xl mx-auto">
-            {uniqueMessages.map((msg) => {
-              const isMe = msg.userId === currentUserId;
+            {messages.map((msg, index) => {
+              const mine = msg.userId === userId;
+              const member = people.get(msg.userId);
+              const name = member?.fullName || msg.fullName;
+              const time = Date.parse(msg.timestamp);
+              const prev = messages[index - 1];
+              const next = messages[index + 1];
+              const elapsed = prev ? time - Date.parse(prev.timestamp) : Infinity;
+              const start = !prev || prev.userId !== msg.userId || elapsed > 120000;
+              const end = !next || next.userId !== msg.userId || Date.parse(next.timestamp) - time > 120000;
+              const sticker = cheers.find(c => c.text === msg.text);
+              const large = emojiOnly.test(msg.text);
+              const counts = new Map<string, number>();
+              for (const reaction of displayed(msg)) counts.set(reaction.emoji, (counts.get(reaction.emoji) ?? 0) + 1);
+              const failed = msg.status === 'failed';
+              const canReact = !failed && msg.status !== 'sending';
               return (
-                <div key={msg.id} className={`chat-line flex flex-col ${isMe ? 'items-end mine' : 'items-start teammate'} mb-4 animate-fade-in`}>
-                  {!isMe && <MemberAvatar name={msg.fullName} src={members.find(m => m.id === msg.userId)?.avatarUrl} />}
-                  <span className="text-xs text-muted mb-1 px-1">
-                    {isMe ? 'You' : msg.fullName} · <span className="tabular">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </span>
-                  <div
-                    className={`chat-bubble px-4 py-2.5 rounded-3xl max-w-[92%] ${
-                      isMe
-                        ? 'bg-brand-100 text-on-brand rounded-br-md'
-                        : 'bg-surface text-body-text shadow-soft rounded-bl-md'
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap break-words text-base">{msg.text}</p>
+                <div key={msg.id}>
+                  {(!prev || elapsed > 900000 || new Date(time).toDateString() !== new Date(prev.timestamp).toDateString()) &&
+                    <p className="thread-time">{stamp(time)}</p>}
+                  <div className={['chat-line', mine ? 'mine' : 'theirs', start && 'first', end && 'last', !recipient && 'group-chat'].filter(Boolean).join(' ')}>
+                    {!mine && !recipient && end && <MemberAvatar name={name} src={member?.avatarUrl} />}
+                    {!mine && !recipient && start && <strong className="sender">{name}</strong>}
+                    <button type="button" className={'chat-bubble' + (large ? ' big-emoji' : sticker ? ' cheer' : '')}
+                      aria-label={(mine ? 'You' : name) + ', ' + msg.text + ', ' + stamp(time) + (canReact ? ', react' : '')}
+                      aria-expanded={choice === msg.id} disabled={!canReact}
+                      onClick={() => setChoice(choice === msg.id ? '' : msg.id)}>
+                      {sticker ? <><img width="86" height="86" alt="" src={'/club/' + sticker.mascot + '.webp'} />
+                        <span>{msg.text.slice(3)}</span></> : msg.text}
+                      {(sticker || large) && <i className="cheer-stars" aria-hidden="true">✦</i>}
+                    </button>
+                    {counts.size > 0 && (
+                      <button className="reaction-count" type="button" onClick={() => setChoice(msg.id)} aria-label="View reactions">
+                        {Array.from(counts, ([emoji, count]) => <span key={emoji}>{emoji}{count > 1 && count}</span>)}
+                      </button>
+                    )}
+                    {actions.changes[msg.id]?.failed && (
+                      <button className="message-retry" onClick={() => actions.react(msg.id, actions.changes[msg.id].emoji, !!recipient)}>
+                        Reaction unconfirmed · Retry
+                      </button>
+                    )}
+                    {failed ? (
+                      <button className="message-retry" onClick={() => actions.retry(msg.id)}>Send unconfirmed · Retry</button>
+                    ) : mine && !next && (
+                      <span className="send-state">{msg.status === 'sending' ? 'Sending…' : 'Sent'}</span>
+                    )}
                   </div>
                 </div>
               );
             })}
           </div>
-        )}
-        <div ref={messagesEndRef} />
-      </div>
-
-      <div className="composer town-composer">
-        <div className="max-w-3xl mx-auto">
-          {sendError && (
-            <div role="alert" className="flex items-center gap-2 mb-3 px-3 py-2.5 bg-danger/10 rounded-2xl text-sm text-danger-text">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span className="flex-1">{sendError}</span>
-              {retryText && (
-                <button
-                  onClick={handleRetry}
-                  disabled={isSending}
-                  className="min-h-[44px] px-3 text-sm font-semibold text-danger-text hover:underline disabled:opacity-50"
-                >
-                  Retry
-                </button>
-              )}
-            </div>
-          )}
-          <form onSubmit={handleSend} className="flex gap-2">
-            <input
-              type="text"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              placeholder="Message the town…" aria-label="Town message"
-              className="flex-1 min-h-[48px] bg-surface border border-stroke focus:border-brand-500 focus:bg-surface rounded-full px-5 text-ink text-base outline-none transition-colors placeholder:text-muted shadow-soft"
-              disabled={isSending}
-            />
-            <button
-              type="submit"
-              disabled={!inputText.trim() || isSending}
-              aria-label="Send message"
-              className={`press min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 ${
-                inputText.trim() || isSending
-                  ? 'bg-brand-700 hover:bg-brand-600 text-white shadow-brand'
-                  : 'bg-sunken text-muted border border-stroke'
-              }`}
-            >
-              {isSending ? <Loader2 className="w-5 h-5 animate-spin" /> : <Send className="w-5 h-5" />}
-            </button>
-          </form>
         </div>
+        {showLatest && <button type="button" className="thread-latest" onClick={scrollToEnd}><ArrowDown size={16} /> New messages</button>}
       </div>
-    </div>
+      {selected && (
+        <div className="tapback" role="group" aria-label="React to message">
+          <div><span>{selected.text}</span><button aria-label="Close reactions" onClick={() => setChoice('')}><X size={17} /></button></div>
+          <div>{reactions.map(emoji => (
+            <button type="button" key={emoji}
+              aria-pressed={displayed(selected).some(r => r.userId === userId && r.emoji === emoji)}
+              onClick={() => react(selected, emoji)}>{emoji}</button>
+          ))}</div>
+        </div>
+      )}
+      <MessageComposer actions={actions} thread={recipient ? 'dm:' + recipient : 'town:' + town}
+        recipient={recipient} onSend={() => { setChoice(''); scrollToEnd(); }} />
+    </section>
   );
 }

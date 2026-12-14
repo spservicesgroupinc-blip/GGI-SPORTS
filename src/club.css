@@ -468,32 +468,12 @@
 .club-tabs button:is([aria-pressed=true],[aria-selected=true]) { color: var(--color-canvas); background: var(--color-ink); }
 .club-tabs b { font-size: 12px; line-height: 18px; min-width: 18px; padding: 0 3px; border-radius: 100px; background: var(--color-info); color: var(--color-on-info); }
 .inbox-header { flex: none; padding: max(12px,env(safe-area-inset-top)) 16px 0; }
-.inbox-header .club-banner { min-height: 90px; padding: 14px 18px; margin-bottom: 12px; }
-.inbox-header .club-display { font-size: 32px; }
-.chat-audience { text-align: center; padding: 6px 16px; }
-.chat-line { position: relative; }
-.chat-line.teammate { padding-left: 42px; }
-.chat-line .club-avatar { position: absolute; left: 0; top: 20px; width: 34px; height: 34px; font-size: 15px; }
-.chat-line > span:not(.club-avatar) { overflow-wrap: anywhere; font-weight: 700; color: var(--color-body-text); }
-.chat-bubble { max-width: 100%; overflow-wrap: anywhere; border-radius: 18px 18px 18px 5px; border: 1px solid var(--color-stroke); }
-.mine .chat-bubble { color: var(--color-canvas); background: var(--color-ink); border-radius: 18px 18px 5px 18px; border: 0; }
 .member-search {
   width: 100%; min-height: 46px; padding: 0 16px;
   background: var(--color-surface); border: 1px solid var(--color-stroke); border-radius: 100px;
 }
 .member-row { border-radius: 0; background: transparent; border-bottom: 1px solid var(--color-stroke); box-shadow: none; padding: 12px 2px; gap: 12px; }
 .member-row:nth-child(even) .club-avatar { background: var(--color-ink); color: var(--color-canvas); }
-.composer { flex: none; padding: 8px 16px 4px; }
-.composer input { min-width: 0; padding-inline: 16px; }
-.composer button[type=submit]:enabled { background: var(--accent); color: var(--pitch); box-shadow: none; }
-@media (max-height: 640px) {
-  .inbox-header .club-banner { display: none; }
-  .inbox-header { padding-top: max(6px,env(safe-area-inset-top)); }
-}
-@media (max-height: 480px) {
-  .club-shell:has(.composer:focus-within) .club-dock { display: none; }
-  .composer:focus-within { padding-bottom: 8px; }
-}
 
 /* Membership card and avatar choices */
 .member-pass { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 22px 18px; }
@@ -517,5 +497,4 @@
 @media (min-width: 768px) {
   .club-shell { --dock-space: 32px; }
   .club-page { max-width: 680px; width: 100%; margin: auto; }
-  .town-composer { padding-bottom: 16px; }
 }

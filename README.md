@@ -8,7 +8,7 @@ Mobile-first web app for the GGI youth sports club with an event board, registra
 
 - **Dashboard** — warm hero with live club stats and upcoming games
 - **Events** — searchable/filterable board with capacity meters and one-tap registration (server-enforced capacity)
-- **Inbox** — town chat + direct messages with unread badges and optimistic sending
+- **Inbox** — town chat and direct messages with searchable emoji, team stickers, tap reactions, and per-conversation send queues. Drafts and pending sends stay in memory while the app is open.
 - **Profile** — editable name, six free team mascots, optional AI selfie avatars, theme switcher (Light/Dark/System — light is the default), account deletion
 - **Setup wizard** — animated 3-step guided account creation ending in the Avatar Studio
 - **Admin** — event creation, member roles, security passcode (role-gated)
@@ -52,4 +52,4 @@ Browser (this repo)  ──POST──▶  Google Apps Script Web App  ──▶ 
 3. Copy the `/exec` URL into `.env.local` / Vercel env.
 4. *(Optional, for paid selfie generation)* Project Settings → Script Properties → add `OPENROUTER_API_KEY`. Ready-made mascots and initials work without this key.
 
-For an existing club, update the web app with the latest `Code.gs` before publishing the frontend. Use Deploy → Manage deployments → Edit → New version → Deploy to keep the same URL. The `setPresetAvatar` action saves a bundled image path in the existing avatar column. It requires no spreadsheet migration or image generation.
+For an existing club, update the web app with the latest `Code.gs` before publishing the frontend. Use Deploy → Manage deployments → Edit → New version → Deploy to keep the same URL. The `setPresetAvatar` action saves a bundled image path in the existing avatar column. On the first request, Apps Script adds the reactions header to column G of Messages and column F of DirectMessages. Keep these columns available. New clients reuse the same message ID on retry so a lost response doesn't create a second message.
