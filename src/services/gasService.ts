@@ -4,7 +4,7 @@
 // right backend. The /exec URL is public by design — auth is per-request in
 // the payload token, never in this URL — so baking it is safe. The env var
 // still takes precedence for local overrides.
-const GAS_URL_FALLBACK = 'https://script.google.com/macros/s/AKfycbyUzE__it3H5OYqzkJ2H3hU9RXPE6cckENQosbOYeEulK_7aoimpf17IoXaxiCN6SgSPQ/exec';
+const GAS_URL_FALLBACK = 'https://script.google.com/macros/s/AKfycbw2-03cMf5Sa66Vc-_yPmMn2ntSGYbOlL6-wQBkg6sfZZlqFUJNb3NZbO8OIkqZM54X/exec';
 export const GAS_URL = (import.meta.env.NEXT_PUBLIC_GAS_WEB_APP_URL as string) || GAS_URL_FALLBACK;
 
 const SESSION_KEY = 'ggi_session';
