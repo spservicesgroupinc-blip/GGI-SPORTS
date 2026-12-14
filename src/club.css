@@ -194,40 +194,252 @@
   :is(.club-shell, .club-login) .press:active { transform: none; }
 }
 
-/* Joining the club */
+/* Accounts — edge-to-edge club poster and a single column of controls. */
 .club-login {
-  min-height: 100dvh;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-  display: grid;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   overflow-x: clip;
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+  --gutter: clamp(16px, 6vw, 28px);
 }
-.login-cover { padding: 22px; container-type: inline-size; }
-.login-cover > img { object-position: 14% 50%; }
-.login-cover::before { background: linear-gradient(90deg,var(--pitch) 2%,#161514b8 30%, transparent 48%); }
-.login-cover .club-display { font-size: clamp(37px, 15cqw, 62px); line-height: 1; transform: skew(-8deg); }
-.login-form { padding: 22px 4px 0; }
-.login-form label { font-weight: 700; }
-.login-form input, .admin-page input, .admin-page textarea { border-radius: 14px; min-width: 0; }
-.login-form form .club-action, .avatar-studio .club-action { min-height: 50px; font-size: 16px; }
+.login-cover {
+  container-type: inline-size;
+  width: min(100%, 480px);
+  height: clamp(142px, min(34svh, 75vw), 340px);
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  padding-block: env(safe-area-inset-top) 12px;
+}
+.login-cover > img {
+  top: env(safe-area-inset-top);
+  height: calc(100% - env(safe-area-inset-top));
+  object-position: 3% 50%;
+  animation: fade-in 250ms ease-out;
+}
+.login-cover::before {
+  background: linear-gradient(90deg,var(--pitch) 1%,rgb(22 21 20 / .65) 25%, transparent 49%);
+}
+.login-cover[data-image="team"] > img { object-position: 52% center; }
+.login-cover[data-image="stadium"] > img { object-position: 40% center; }
+.login-cover[data-image="celebrate"] > img { object-position: 56% center; }
+.login-cover[data-image="jersey"] > img { object-position: 44% center; }
+.login-cover::after {
+  content: '';
+  position: absolute;
+  inset: auto -1px -1px;
+  height: 26px;
+  background: var(--color-canvas);
+  clip-path: polygon(0 51%, 4% 46%, 5% 51%, 10% 40%, 12% 44%, 14% 43%, 19% 52%, 24% 41%, 25% 45%, 33% 35%, 34% 39%, 39% 30%, 40% 34%, 46% 25%, 49% 34%, 55% 22%, 59% 30%, 60% 24%, 68% 13%, 71% 25%, 75% 14%, 76% 18%, 80% 10%, 85% 12%, 86% 9%, 89% 16%, 93% 5%, 94% 9%, 99% 0, 100% 6%, 100% 100%, 0 100%);
+}
+.login-cover h1 {
+  display: grid;
+  justify-items: center;
+  gap: .09em;
+  margin-left: 6cqw;
+  font: min(26cqw, 12svh) / 1 Anton, Impact, sans-serif;
+  text-transform: uppercase;
+  transform: rotate(-5deg) skew(-7deg);
+}
+.login-cover strong { font-weight: 400; letter-spacing: -.025em; }
+.login-stars { color: var(--accent); display: flex; align-items: center; gap: .06em; }
+.login-stars svg { width: .15em; height: .15em; fill: currentColor; }
+.login-stars svg:nth-child(2) { width: .2em; height: .2em; }
+.login-ribbon {
+  padding: .18em .4em;
+  font-size: .215em;
+  letter-spacing: .045em;
+  color: var(--pitch);
+  background: var(--accent);
+}
+.login-form, .club-login footer {
+  width: min(100%, 480px);
+  padding-inline: var(--gutter);
+  margin-block: auto;
+}
+.login-form { padding-block: clamp(12px, 2.4svh, 26px) 12px; }
+.login-form .club-display { font-size: clamp(32px, 9.7vw, 46px); line-height: 1.13; }
+.login-form .club-display:focus { outline: none; }
+.login-form > h2 { margin-bottom: clamp(15px, 2.6svh, 24px); }
+.login-form form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2.6svh, 24px);
+}
+.login-form label { font-weight: 800; font-size: 14px; display: block; }
+.login-input {
+  position: relative;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  color: var(--color-muted);
+}
+.login-input > svg { position: absolute; left: 16px; pointer-events: none; }
+.login-input input {
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-muted) 42%, var(--color-surface));
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  padding: 12px 16px 12px 47px;
+  font-size: 16px;
+  border-radius: 14px;
+  transition: border-color 150ms;
+}
+.login-input input::placeholder { color: var(--color-muted); }
+.login-input input:focus { border-color: var(--color-brand-text); }
+.login-input:focus-within > svg { color: var(--color-brand-text); }
+.login-input input[autocomplete$="-password"] { padding-right: 52px; }
+.login-input button {
+  position: absolute;
+  right: 3px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--color-body-text);
+}
+.login-help {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-brand-text);
+  min-height: 44px;
+  margin-block: -12px -8px;
+}
+.login-hint, .login-notice {
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.login-hint { background: var(--color-sunken); margin-top: 12px; }
+.login-notice { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+.login-notice svg { flex: none; margin-top: 2px; }
+.login-notice[role=status] { margin-bottom: 18px; }
+.login-form .club-action {
+  gap: 12px;
+  min-height: 54px;
+  font-size: 16px;
+  margin-top: 4px;
+  width: 100%;
+  box-shadow: 0 4px 0 var(--color-brand-700);
+}
+.login-form .club-action:active { box-shadow: none; }
+.login-form .club-action:disabled {
+  background: var(--color-stroke);
+  color: var(--color-body-text);
+  box-shadow: none;
+}
+.login-switch, .club-login nav {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.login-switch { margin-top: 14px; color: var(--color-body-text); }
+.login-switch button {
+  color: var(--color-brand-text);
+  font-weight: 800;
+  min-height: 44px;
+}
+.club-login footer {
+  margin-bottom: 0;
+  color: var(--color-body-text);
+  font-size: 12px;
+  text-align: center;
+}
+.club-login nav { border-top: 1px solid var(--color-stroke); font-size: 13px; }
+.club-login nav a { padding: 12px; min-height: 44px; font-weight: 700; }
+.club-login :is(nav a, .login-switch button, .login-help):active { text-decoration: underline; }
+.setup-progress, .setup-progress li, .setup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.setup-progress {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-muted);
+  margin-bottom: clamp(18px,3svh,28px);
+}
+.setup-progress li + li { flex: 1; }
+.setup-progress li + li::before { content: ''; flex: 1; height: 2px; background: var(--color-stroke); }
+.setup-progress li:is([aria-current],.complete) { color: var(--color-ink); }
+.setup-progress li:is([aria-current],.complete)::before { background: var(--accent); }
+.setup-progress span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--color-sunken);
+  border: 1px solid var(--color-stroke);
+}
+.setup-progress [aria-current] span { background: var(--accent); color: var(--pitch); border: none; }
+.setup-progress .complete span { background: var(--color-ink); color: var(--color-canvas); border: none; }
+.setup-description { color: var(--color-body-text); font-size: 14px; margin-top: 8px; }
 .setup-towns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.setup-towns button { padding: 12px 6px; gap: 5px; min-height: 60px; border: 1px solid var(--color-stroke); }
-.setup-towns button[aria-pressed=true] { background: var(--color-ink); color: var(--color-canvas); box-shadow: none; }
-.setup-towns button[aria-pressed=true] span:first-child { background: var(--accent); }
-.setup-towns button[aria-pressed=true] span svg { color: var(--pitch); }
-.setup-actions button:first-child { padding: 0 6px; }
-.setup-actions .club-action { min-height: 48px; }
-@media (max-width: 374px) {
-  .setup-towns { grid-template-columns: 1fr; }
-  .setup-towns button { padding: 6px 12px; min-height: 48px; }
-  .setup-actions .club-action { padding-inline: 12px; }
-  .login-form { padding-inline: 0; }
+.setup-towns button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-inline: 12px;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 58px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-stroke);
 }
-@media (max-height: 580px) {
-  .login-cover { padding: 12px 22px; }
-  .login-cover .club-display { font-size: 28px; }
-  .login-cover > img { object-fit: contain; object-position: right; }
+.setup-towns button svg { color: var(--color-brand-text); }
+.setup-towns button[aria-pressed=true] { background: var(--color-ink); color: var(--color-canvas); }
+.setup-towns button[aria-pressed=true] svg { color: inherit; }
+.setup-actions { gap: 12px; align-items: flex-end; }
+.setup-back {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  background: var(--color-sunken);
+  border: 1px solid var(--color-stroke);
 }
+.setup-welcome .club-label { margin-bottom: 12px; }
+.setup-welcome button { width: 100%; margin-top: 18px; }
+.setup-welcome .club-action { margin-top: 28px; }
+@media (max-width: 365px) {
+  .setup-progress, .setup-progress li { gap: 4px; font-size: 12px; }
+  .setup-towns button { gap: 6px; padding-inline: 8px; font-size: 13px; }
+  .setup-actions .club-action { padding-inline: 8px; font-size: 14px; gap: 6px; }
+}
+@media (max-height: 700px) {
+  .login-cover { height: 25svh; }
+  .login-cover h1 { font-size: min(22cqw,10svh); }
+  .login-form { padding-block: 8px; }
+  .login-form form { gap: 12px; }
+  .login-form > h2, .setup-progress { margin-bottom: 12px; }
+  .login-form .club-display { font-size: 29px; }
+  .login-input input, .login-form .club-action { min-height: 48px; }
+  .setup-back { width: 48px; height: 48px; }
+  .login-switch { margin-top: 6px; }
+  .setup-towns button { min-height: 48px; }
+}
+@media (max-height: 490px) {
+  .login-cover { display: none; }
+  .login-form { padding-top: max(12px,env(safe-area-inset-top)); }
+}
+
+
+.admin-page input, .admin-page textarea { border-radius: 14px; min-width: 0; }
+.avatar-studio .club-action { min-height: 50px; font-size: 16px; }
 
 /* Inbox and shared controls */
 .club-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 100px; background: var(--color-sunken); }
