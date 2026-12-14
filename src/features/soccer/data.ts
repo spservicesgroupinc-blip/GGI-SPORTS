@@ -26,7 +26,7 @@ export interface Drill {
   cues: string[];
   rookie: string;
   pro: string;
-  /** Which inline SVG diagram to draw. */
+  /** Which animated training demonstration to draw. */
   diagram: 'toeTaps' | 'cuts' | 'wallPass' | 'rapidFire' | 'juggle' | 'cones' | 'stretch';
   /** Optional looping GIF / MP4 URL — when set, replaces the SVG in the media slot. */
   mediaUrl?: string;

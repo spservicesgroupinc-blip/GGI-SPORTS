@@ -239,22 +239,19 @@
 .sheet-header button { background: var(--color-sunken); }
 .training-sheet .training-type { font-size: 32px; }
 .tactics-board {
-  --color-stroke: #ffffff65;
-  --color-ink: var(--kit-black);
-  --color-surface: white;
-  --color-brand-600: var(--kit-orange);
-  --color-success: #97efb2;
-  --color-info: #91caff;
-  height: clamp(140px, 25dvh, 216px);
+  background: #101a28;
   border-radius: 18px;
   margin: 16px 0;
-  color: white;
-  background:
-    linear-gradient(#ffffff09 1px,transparent 1px) center / 22px 22px,
-    linear-gradient(90deg,#ffffff09 1px,transparent 1px) center / 22px 22px,
-    radial-gradient(ellipse at center, #344450, #161e24);
   overflow: hidden;
 }
+.drill-demo canvas { display: block; width: 100%; aspect-ratio: 360 / 194; }
+.demo-timeline { height: 3px; background: #364150; }
+.demo-timeline > div { height: 100%; background: #ff7924; transform-origin: left; }
+.demo-playback { display: flex; align-items: center; gap: 4px; color: white; padding: 0 5px; }
+.demo-playback span { font-size: 13px; font-weight: 700; flex: 1; text-align: center; }
+.demo-playback button { display: grid; place-items: center; width: 44px; height: 44px; font-size: 14px; font-weight: 800; }
+.demo-playback button[aria-pressed=true] { color: #ffac63; }
+.demo-playback button:active { background: #ffffff18; border-radius: 50%; }
 .training-poster img { right: -13%; }
 .poster-copy .training-kicker { letter-spacing: .07em; font-size: 11px; gap: 7px; }
 .poster-copy .kit-stripes { width: 15px; height: 11px; }
@@ -268,7 +265,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .training *, .training *::before, .training *::after { animation: none !important; transition: none !important; }
-  .training .dg-run-weave, .training .dg-run-juggle { display: none; }
   .training .press:active, .training .drill-tile:hover img { transform: none; }
 }
 .plan-banner > img { mask-image: linear-gradient(90deg,transparent,black 45%); }
@@ -296,14 +292,9 @@
 .training-day { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tactics-board .dg-foot { animation-name: sole-tap; }
-  .tactics-board .dg-foot-r { --reach: -31px; }
   .training-sheet[open] { animation: sheet-up .24s ease-out; }
 }
-@keyframes sole-tap {
-  0%, 48%, 100% { transform: none; }
-  25% { transform: translate(var(--reach,31px), -34px) scale(1.08); }
-}
+
 
 @media (max-height: 700px) {
   .training-panel .coach-clock { padding-block: 4px 10px; }
