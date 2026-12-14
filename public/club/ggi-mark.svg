@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 16" fill="#898989">
+  <g transform="translate(3 1) skewX(-10)">
+    <path d="M0 0h2v14H0zm4 0h2v14H4z"/>
+    <path id="g" d="M13 0q5 0 5 5h-4V4a1 1 0 0 0-2 0v6a1 1 0 0 0 2 0V9h-1V6h5v8h-2l-.5-1Q15 14 12 14q-4 0-4-5V5q0-5 5-5Z"/>
+    <use href="#g" x="11.5"/>
+    <path d="M31 0h4v14h-4z"/>
+  </g>
+</svg>

@@ -86,7 +86,7 @@ export default function SoccerTracker() {
           <CircleHelp size={21} />
         </button>
       </header>
-      <div key={tab} className="flex-1 overflow-y-auto pb-[calc(env(safe-area-inset-bottom)+100px)]">
+      <div key={tab} className="flex-1 overflow-y-auto pb-4">
         <div className="training-width animate-fade-in">
           {tab === 'guide' ? (
             <>

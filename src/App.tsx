@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Calendar, House, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
-import { EventTicket } from './components/ClubUI';
+import { EventTicket, FooterMark } from './components/ClubUI';
 import './club.css';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
@@ -548,9 +548,7 @@ export default function App() {
               <LogOut className="w-5 h-5" />
             </button>
           </div>
-          <div className="text-center text-xs text-muted px-2 leading-snug">
-            Grant, Grace, and Isaiah Russell are the owners of this club
-          </div>
+          <FooterMark />
         </div>
       </aside>
 
@@ -800,6 +798,7 @@ export default function App() {
                   {isSwitchingTown ? 'Joining…' : `Join ${pendingJoinTown}`}
                 </button>
               </div>
+              <FooterMark />
             </div>
           </div>
         )}
@@ -817,9 +816,9 @@ export default function App() {
           onCreated={handleEventCreated}
         />
 
-        {/* Mobile Bottom Navigation — floating pill dock */}
+        {/* Reserve space for navigation and the mark outside the scrolling view. */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
-          <nav aria-label="Main" className="club-dock md:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+10px)] left-3 right-3 z-40 flex items-center gap-1 backdrop-blur-md rounded-full h-[64px]">
+          <nav aria-label="Main" className="club-dock md:hidden mx-3 mt-2 shrink-0 flex items-center gap-1 rounded-full h-[64px]">
             {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => {
               const badge =
                 v === 'calendar' ? unreadEventsCount :
@@ -843,6 +842,7 @@ export default function App() {
             })}
           </nav>
         )}
+        <div className="club-bottom md:hidden"><FooterMark /></div>
 
         {/* Mobile Event Details Overlay */}
         {selectedEvent && view === 'calendar' && (
@@ -895,6 +895,7 @@ export default function App() {
                   compact
                 />
               )}
+              <FooterMark />
             </div>
           </div>
         )}

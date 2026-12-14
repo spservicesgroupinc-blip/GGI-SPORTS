@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Check, ChevronRight, Clock, MapPin } from 'lucide-react';
 
+export function FooterMark() {
+  return <img className="footer-mark" src="/club/ggi-mark.svg" alt="" width="34" height="13" />;
+}
+
 export function ClubMark() {
   return (
     <span className="club-mark" aria-label="GGI Youth Sports">

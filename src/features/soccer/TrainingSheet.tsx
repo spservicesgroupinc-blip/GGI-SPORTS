@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { FooterMark } from '../../components/ClubUI';
 
 /** Native modal keeps focus and touch interaction off the app's navigation. */
 export default function TrainingSheet({ label, kicker, onClose, children }: {
@@ -25,6 +26,7 @@ export default function TrainingSheet({ label, kicker, onClose, children }: {
           <button type="button" onClick={onClose} className="press" aria-label="Close"><X size={20} /></button>
         </div>
         {children}
+        <FooterMark />
       </div>
     </dialog>
   );

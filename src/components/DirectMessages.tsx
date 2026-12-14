@@ -263,7 +263,7 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
           value={search} onChange={e => setSearch(e.target.value)} />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-8 space-y-2">
+      <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-4 md:pb-8 space-y-2">
         <div className="max-w-3xl mx-auto space-y-2.5">
           {isLoading ? (
             [0, 1, 2].map(i => (

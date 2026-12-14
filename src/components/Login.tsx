@@ -3,6 +3,7 @@ import { gasAuth } from '../services/gasService';
 import { ArrowRight, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
 import SetupFlow from './SetupFlow';
 import LandingPage from './LandingPage';
+import { FooterMark } from './ClubUI';
 import { AccountPoster, NameField, PasswordField } from './AccountUI';
 
 interface LoginProps {
@@ -124,7 +125,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
           <a href="/terms.html">Terms</a>
           <a href="/support.html">Support</a>
         </nav>
-        <p>Club owners · Grant, Grace, and Isaiah Russell</p>
+        <FooterMark />
       </footer>
     </main>
   );

@@ -1,5 +1,5 @@
 import { ArrowRight, ArrowUpRight, Asterisk, Star } from 'lucide-react';
-import { ClubMark } from './ClubUI';
+import { ClubMark, FooterMark } from './ClubUI';
 import { TOWNS } from '../lib/towns';
 import './landing.css';
 
@@ -39,14 +39,6 @@ export default function LandingPage() {
         <Asterisk /> Youth sports for the youth <Asterisk />
       </div>
 
-      <section className="landing-story">
-        <p className="club-label">The club owners</p>
-        <h2 className="club-display">What does GGI<br />stand for?</h2>
-        <p><strong>Grant, Grace, and Isaiah Russell.</strong> They’re the kids who own and run GGI Youth Sports.</p>
-        <p>Playing soccer shouldn’t mean expensive club fees, giving up every Saturday, or getting yelled at from the sidelines.</p>
-        <p>A ball, a patch of grass, and a message to your friends. <strong>Who wants to play?</strong></p>
-      </section>
-
       <section className="landing-rules">
         <div className="club-art">
           <img src="/club/team.webp" alt="" loading="lazy" />
@@ -80,6 +72,8 @@ export default function LandingPage() {
           <a href="/terms.html">Terms</a>
           <a href="/support.html">Support</a>
         </nav>
+        <p className="landing-dedication">Dedicated to Grant, Grace, and Isaiah.</p>
+        <FooterMark />
       </footer>
     </main>
   );

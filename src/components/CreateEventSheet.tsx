@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X, Calendar, Loader2, Check } from 'lucide-react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
 import { TOWNS } from '../lib/towns';
+import { FooterMark } from './ClubUI';
 
 interface CreateEventSheetProps {
   open: boolean;
@@ -286,6 +287,7 @@ export default function CreateEventSheet({ open, onClose, onCreated }: CreateEve
               : <><Calendar className="w-5 h-5" /> Publish event</>}
           </button>
         </form>
+        <FooterMark />
       </div>
     </div>
   );

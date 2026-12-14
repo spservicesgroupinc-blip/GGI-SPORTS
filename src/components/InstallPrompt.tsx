@@ -66,7 +66,7 @@ export default function InstallPrompt({ visible }: { visible: boolean }) {
     <div
       role="region"
       aria-label="Install app"
-      className="md:hidden fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-40 animate-rise-in"
+      className="md:hidden fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom)+100px)] z-40 animate-rise-in"
     >
       <div className="mx-auto max-w-md bg-surface/95 backdrop-blur-md border border-stroke/60 rounded-2xl shadow-float pl-3 pr-2 py-2 flex items-center gap-2">
         <span className="w-9 h-9 rounded-full bg-brand-100 max-[365px]:hidden flex items-center justify-center shrink-0">

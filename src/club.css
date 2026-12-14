@@ -2,7 +2,7 @@
 .club-shell, .club-login {
   --pitch: #161514;
   --accent: var(--color-brand-500);
-  --dock-space: calc(98px + env(safe-area-inset-bottom));
+  --dock-space: 16px;
   background: var(--color-canvas);
   color: var(--color-ink);
 }
@@ -27,6 +27,16 @@
 .club-mark { display: flex; gap: 8px; align-items: center; text-transform: uppercase; }
 .club-mark strong { font: 34px/1 Anton, Impact, sans-serif; transform: skew(-9deg); color: var(--color-brand-text); }
 .club-mark span { font: 14px/1 Anton, Impact, sans-serif; letter-spacing: .035em; }
+.footer-mark {
+  display: block;
+  margin: 10px auto 0;
+  width: 34px;
+  height: 13px;
+  opacity: .8;
+  pointer-events: none;
+}
+.club-bottom { flex: none; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+.club-bottom .footer-mark, .club-login .footer-mark { margin-top: 6px; }
 .club-avatar {
   display: grid;
   place-items: center;
@@ -239,7 +249,7 @@
   justify-items: center;
   gap: .09em;
   margin-left: 6cqw;
-  font: min(26cqw, 12svh) / 1 Anton, Impact, sans-serif;
+  font: min(16cqw, 8svh) / 1 Anton, Impact, sans-serif;
   text-transform: uppercase;
   transform: rotate(-5deg) skew(-7deg);
 }
@@ -422,7 +432,6 @@
 }
 @media (max-height: 700px) {
   .login-cover { height: 25svh; }
-  .login-cover h1 { font-size: min(22cqw,10svh); }
   .login-form { padding-block: 8px; }
   .login-form form { gap: 12px; }
   .login-form > h2, .setup-progress { margin-bottom: 12px; }
@@ -474,8 +483,7 @@
 }
 .member-row { border-radius: 0; background: transparent; border-bottom: 1px solid var(--color-stroke); box-shadow: none; padding: 12px 2px; gap: 12px; }
 .member-row:nth-child(even) .club-avatar { background: var(--color-ink); color: var(--color-canvas); }
-.composer { flex: none; padding: 8px 16px max(14px,env(safe-area-inset-bottom)); }
-.town-composer { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+.composer { flex: none; padding: 8px 16px 4px; }
 .composer input { min-width: 0; padding-inline: 16px; }
 .composer button[type=submit]:enabled { background: var(--accent); color: var(--pitch); box-shadow: none; }
 @media (max-height: 640px) {
