@@ -214,6 +214,7 @@ export default function App() {
     }
     state.inFlight = true;
     const seq = ++state.seq;
+    const avatarAtStart = gasAuth.getAvatarUrl();
     try {
       const data = await fetchFromGas('pollData', { town, messagesOnly: opts?.messagesOnly });
       // Discard stale responses: switching towns while a poll is in flight
@@ -223,7 +224,16 @@ export default function App() {
         if (data.events) setEvents(data.events);
         setMessages(data.messages || []);
         setDirectMessages(data.directMessages || []);
-        if (data.members) setMembers(data.members);
+        if (data.members) {
+          const self = data.members.find((member: { id: string }) => member.id === gasAuth.getUserId());
+          if (self && typeof self.avatarUrl === 'string') {
+            // A save completed while this poll was in flight. Keep the confirmed choice.
+            const current = gasAuth.getAvatarUrl();
+            if (current !== avatarAtStart) self.avatarUrl = current;
+            else if (current !== self.avatarUrl) gasAuth.setAvatarUrl(self.avatarUrl);
+          }
+          setMembers(data.members);
+        }
       }
       setIsStale(false);
       setLastUpdated(Date.now());
@@ -620,7 +630,11 @@ export default function App() {
           </main>
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Profile onSignOut={handleLogout} onLeaveTown={handleLeaveTown} />
+            <Profile onSignOut={handleLogout} onLeaveTown={handleLeaveTown}
+              onAvatarChange={avatarUrl => {
+                const id = gasAuth.getUserId();
+                setMembers(prev => prev.map(m => m.id === id ? { ...m, avatarUrl } : m));
+              }} />
           </main>
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">

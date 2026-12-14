@@ -66,7 +66,8 @@ type Action = 'setPresetAvatar' | 'generateAvatar' | 'resetAvatar';
 export default function AvatarBuilder({ currentUrl, onAvatarChange }: AvatarBuilderProps) {
   const savedMascot = MASCOTS.find(m => m.url === currentUrl);
   const [selfie, setSelfie] = useState(false);
-  const [presetId, setPresetId] = useState(savedMascot?.key ?? MASCOTS[0].key);
+  const [draftPreset, setDraftPreset] = useState<string | null>(null);
+  const presetId = draftPreset ?? savedMascot?.key ?? MASCOTS[0].key;
   const [style, setStyle] = useState(STYLES[0].key);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState<Action | 'processing' | null>(null);
@@ -124,6 +125,7 @@ export default function AvatarBuilder({ currentUrl, onAvatarChange }: AvatarBuil
       }
       gasAuth.setAvatarUrl(url);
       onAvatarChange(url);
+      setDraftPreset(null);
       setPhotoUrl(null);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Couldn't update your avatar.";
@@ -169,7 +171,7 @@ export default function AvatarBuilder({ currentUrl, onAvatarChange }: AvatarBuil
               onClick={() => {
                 setError('');
                 if (selfie) setStyle(key);
-                else setPresetId(key);
+                else setDraftPreset(key);
               }}
               aria-pressed={selected === key} className="press">
               <img src={'/club/' + key + '.webp'} alt="" width="256" height="256" />

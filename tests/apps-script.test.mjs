@@ -18,6 +18,7 @@ function sheet(rows = []) {
     setFrozenRows: count => { frozen = count; },
     getDataRange: () => ({ getValues: () => rows.map(row => [...row]) }),
     appendRow: row => rows.push([...row]),
+    deleteRows: (start, count) => rows.splice(start - 1, count),
     getRange(r, c, height = 1, width = 1) {
       function setValues(values) {
         values.forEach((row, y) => {
@@ -26,6 +27,13 @@ function sheet(rows = []) {
         });
       }
       return {
+        createTextFinder: id => ({
+          matchEntireCell() { return this; }, matchCase() { return this; }, useRegularExpression() { return this; },
+          findNext() {
+            const i = rows.slice(r - 1, r - 1 + height).findIndex(row => row[c - 1] === id);
+            return i < 0 ? null : { getRow: () => r + i };
+          },
+        }),
         getValues: () => Array.from({ length: height }, (_, y) =>
           Array.from({ length: width }, (_, x) => rows[r - 1 + y]?.[c - 1 + x] ?? '')),
         setValues, setValue: value => setValues([[value]]),
@@ -35,15 +43,18 @@ function sheet(rows = []) {
   };
 }
 
-function backend() {
+function backend(drive) {
   const tabs = {};
   const cache = new Map([['SCHEMA_REACTIONS_V1', '1']]);
   const props = new Map([['TEXT_FORMATS_V3', '1']]);
+  if (drive) props.set('AVATAR_FOLDER_ID', 'club');
   const db = {
     getSheetByName: name => tabs[name],
     insertSheet: name => (tabs[name] = sheet()),
   };
   const api = {
+    DriveApp: drive,
+    Logger: { log() {} },
     SpreadsheetApp: { openById: () => db, flush() {} },
     CacheService: { getScriptCache: () => ({
       get: key => cache.get(key), put: (key, value) => cache.set(key, value), remove: key => cache.delete(key),
@@ -60,7 +71,7 @@ function backend() {
   };
   runInNewContext(source, api);
   const post = body => api.doPost({ postData: { contents: JSON.stringify(body) } });
-  return { tabs, get: api.doGet, post, expire: () => cache.clear() };
+  return { tabs, get: api.doGet, post, diagnose: api.diagnose, expire: () => cache.clear() };
 }
 
 test('first GET initializes a blank database and reports the mascot action', () => {
@@ -68,15 +79,17 @@ test('first GET initializes a blank database and reports the mascot action', () 
   const status = get();
   assert.equal(status.database, 'ready');
   assert.ok(status.features.includes('setPresetAvatar'));
-  assert.equal(Object.keys(tabs).length, 8);
-  assert.equal(tabs.Users.rows[0][7], 'avatarUrl');
+  assert.ok(status.features.includes('avatarsSheet'));
+  assert.equal(Object.keys(tabs).length, 9);
+  assert.equal(tabs.Users.rows[0].length, 7);
+  assert.deepEqual(tabs.Avatars.rows[0], ['userId', 'avatarUrl', 'updatedAt']);
   assert.equal(tabs.Messages.rows[0][6], 'reactions');
   assert.equal(tabs.DirectMessages.rows[0][5], 'reactions');
-  assert.ok(tabs.Users.formats.has(8));
+  assert.ok(tabs.Avatars.formats.has(1) && tabs.Avatars.formats.has(2));
 });
 
 test('first POST and repeat login persist all six mascots without an image API', () => {
-  const { post, expire } = backend();
+  const { post, expire, tabs } = backend();
   const account = { email: 'Sample Member', password: 'fixture', town: 'Fort Wayne' };
   const registration = post({ action: 'register', ...account });
   assert.equal(registration.success, true, registration.error);
@@ -86,11 +99,91 @@ test('first POST and repeat login persist all six mascots without an image API',
     const url = '/club/' + presetId + '.webp';
     const saved = post({ action: 'setPresetAvatar', token, presetId });
     assert.equal(saved.data.url, url);
+    assert.equal(tabs.Avatars.rows.length, 2);
+    assert.deepEqual(tabs.Avatars.rows[1].slice(0, 2), [registration.data.userId, url]);
+    assert.ok(Date.parse(tabs.Avatars.rows[1][2]));
+    assert.equal(tabs.Users.rows[1].length, 7);
     expire();
     assert.equal(post({ action: 'login', ...account }).data.avatarUrl, url);
   }
   assert.equal(post({ action: 'setPresetAvatar', token, presetId: 'unknown' }).success, false);
   assert.equal(post({ action: 'login', ...account }).data.avatarUrl, '/club/panda.webp');
+});
+
+test('upgrade copies legacy URLs once, respects existing choices, and never restores a reset', () => {
+  const { get, post, tabs, expire } = backend();
+  const photo = 'https://drive.google.com/thumbnail?id=fixture&sz=w512';
+  tabs.Users = sheet([
+    ['id', 'fullName', 'password', 'role', 'createdAt', 'towns', 'lastSeen', 'avatarUrl'],
+    ['old', 'Sample', 'fixture', '', '', '[]', '', '/club/panda.webp'],
+    ['photo', 'Photo', '', '', '', '', '', photo],
+    ['new', 'Changed', '', '', '', '', '', '/club/fox.webp'],
+    ['reset', 'Reset', '', '', '', '', '', '/club/bunny.webp'],
+  ]);
+  tabs.Avatars = sheet([
+    ['userId', 'avatarUrl', 'updatedAt'], ['new', '/club/tiger.webp', 'existing'], ['reset', '', 'existing'],
+  ]);
+  assert.equal(get().database, 'ready');
+  const account = { action: 'login', email: 'Sample', password: 'fixture' };
+  const login = post(account);
+  assert.equal(login.data.avatarUrl, '/club/panda.webp');
+  const token = login.data.token;
+  const members = post({ action: 'pollData', token }).data.members;
+  assert.deepEqual(members.map(m => m.avatarUrl), ['/club/panda.webp', photo, '/club/tiger.webp', '']);
+  assert.ok(post({ action: 'resetAvatar', token }).success);
+  expire();
+  assert.equal(post(account).data.avatarUrl, '');
+  assert.equal(tabs.Users.rows[1][7], '/club/panda.webp');
+  assert.equal(tabs.Avatars.rows.length, 5);
+});
+
+test('saves are bound to the session and deleting one account leaves other avatars intact', () => {
+  const { post, tabs } = backend();
+  const register = email => post({ action: 'register', email, password: 'fixture' }).data;
+  const first = register('First Member');
+  const second = register('Second Member');
+  const save = (token, presetId) => post({ action: 'setPresetAvatar', token, userId: second.userId, presetId });
+  assert.ok(save(second.token, 'fox').success);
+  assert.ok(save(first.token, 'bunny').success);
+  assert.deepEqual(post({ action: 'getMembers', token: first.token }).data.map(m => m.avatarUrl),
+    ['/club/bunny.webp', '/club/fox.webp']);
+  assert.ok(post({ action: 'deleteAccount', token: first.token }).success);
+  assert.equal(tabs.Avatars.rows.length, 2);
+  assert.deepEqual(tabs.Avatars.rows[1].slice(0, 2), [second.userId, '/club/fox.webp']);
+});
+
+test('avatar cleanup is limited to the member’s generated image inside the club folder', () => {
+  let name, folder;
+  const removed = [];
+  const { post, tabs } = backend({
+    getFileById: id => ({
+      getName: () => name,
+      getParents() {
+        let available = true;
+        return {
+          hasNext: () => available,
+          next() { available = false; return { getId: () => folder }; },
+        };
+      },
+      setTrashed: flag => { if (flag) removed.push(id); },
+    }),
+  });
+  const { token, userId } = post({ action: 'register', email: 'Member', password: 'fixture' }).data;
+  tabs.Avatars.rows.push([userId, '', '']);
+  const reset = () => {
+    tabs.Avatars.rows[1][1] = 'https://drive.google.com/thumbnail?id=fixture&sz=w512';
+    assert.ok(post({ action: 'resetAvatar', token }).success);
+  };
+  name = 'avatar-other-123.png';
+  folder = 'club';
+  reset();
+  name = 'avatar-' + userId + '-123.png';
+  folder = 'unrelated';
+  reset();
+  assert.deepEqual(removed, []);
+  folder = 'club';
+  reset();
+  assert.deepEqual(removed, ['fixture']);
 });
 
 test('repairs missing labels and recreated sheets without changing existing rows', () => {
@@ -105,15 +198,43 @@ test('repairs missing labels and recreated sheets without changing existing rows
   assert.equal(get().database, 'ready');
   assert.deepEqual(tabs.Users.rows[1], member);
   assert.equal(tabs.Users.rows[0][3], 'role');
-  assert.equal(tabs.Users.rows[0][7], 'avatarUrl');
+  assert.equal(tabs.Users.rows[0][6], 'lastSeen');
   assert.ok(tabs.DirectMessages.formats.has(6));
 });
 
 test('conflicting columns are preserved and a failed setup can retry', () => {
-  const { get, tabs } = backend();
+  const { get, tabs, diagnose } = backend();
   tabs.Users = sheet([['unexpected']]);
   assert.equal(get().success, false);
+  assert.match(diagnose(), /Users: header column 1/);
+  assert.match(diagnose(), /Missing sheet: Avatars/);
   assert.deepEqual(tabs.Users.rows, [['unexpected']]);
   tabs.Users.rows[0][0] = 'id';
   assert.equal(get().database, 'ready');
+});
+
+test('town reactions normalize labels, retain membership checks and survive bad entries', () => {
+  const { post, tabs } = backend();
+  const register = (email, town) => post({ action: 'register', email, town, password: 'fixture' }).data;
+  const sender = register('Sender', 'Fort Wayne');
+  const member = register('Member', 'FORT WAYNE');
+  const other = register('Other', '');
+  const send = { action: 'sendMessage', token: sender.token, town: 'Fort Wayne', text: 'Hi', clientId: 'ab'.repeat(16) };
+  const messageId = post(send).data.id;
+  assert.equal(post(send).data.id, messageId);
+  assert.equal(tabs.Messages.rows.length, 2);
+  const row = tabs.Messages.rows[1];
+  assert.equal(row.length, 7);
+  row[6] = '[null]';
+  const react = { action: 'reactToMessage', messageId, emoji: '❤️', town: ' fort wayne ', token: member.token };
+  assert.equal(post({ ...react, token: other.token }).success, false);
+  assert.equal(post({ ...react, town: 'Elsewhere' }).success, false);
+  assert.deepEqual(post(react).data.reactions, [{ userId: member.userId, emoji: '❤️' }]);
+  assert.equal(post({ action: 'deleteAccount', token: member.token }).success, true);
+  assert.equal(row[6], '');
+  const direct = { ...send, action: 'sendDirectMessage', targetUserId: other.userId };
+  assert.equal(post(direct).success, true);
+  assert.equal(post(direct).success, true);
+  assert.equal(tabs.DirectMessages.rows.length, 2);
+  assert.equal(tabs.DirectMessages.rows[1].length, 6);
 });

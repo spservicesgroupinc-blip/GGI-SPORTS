@@ -46,10 +46,12 @@ Browser (this repo)  ──POST──▶  Google Apps Script Web App  ──▶ 
 
 ## Apps Script setup
 
-1. Replace the existing GGI project's `Code.gs` with this file and save. Keep the club's existing spreadsheet ID. The deployment owner needs edit access to that spreadsheet.
+1. Replace the existing GGI project's `Code.gs` with this file and save. Keep the club's existing spreadsheet ID. Set the database spreadsheet's General access to **Restricted**. The deployment owner needs edit access to that spreadsheet.
 2. Use **Deploy → Manage deployments → Edit → New version → Deploy** on the deployment the app calls. For a new deployment choose **Web app**, execute as **Me**, access **Anyone**, and authorize when prompted. Update the app URL if it changes.
-3. Open the deployment's `/exec` URL. The first GET or POST creates missing tabs and headers, including `Users.avatarUrl` and both reaction columns. This runs automatically. The optional `setup()` function forces another check. Conflicting headers stop setup to protect existing data.
-4. Check for `"database":"ready"` and `setPresetAvatar` in the response. Compare the version with `BACKEND_VERSION` in the editor. A generic "Backend is running" response comes from a release without this version check.
+3. Open the deployment's `/exec` URL. The first GET or POST creates missing tabs and headers, including `Avatars` and both reaction columns. The optional `setup()` function forces another check. Conflicting headers stop setup to protect existing data. Run `diagnose()` for a read-only report.
+4. Check for `"database":"ready"`, `avatarsSheet` and `setPresetAvatar` in the response. Compare the version with `BACKEND_VERSION` in the editor. A generic "Backend is running" response comes from a release without this version check.
 5. For paid selfie generation only, set `OPENROUTER_API_KEY` in Apps Script project properties. Ready-made mascots and initials work without this key.
+
+The first upgrade copies mascot paths and HTTPS image links from the old `Users.avatarUrl` column to `Avatars` once. Existing avatar rows take precedence. The original column remains as a backup. Each choice updates the same row by `userId`, with an `avatarUrl` and `updatedAt`. A reset clears the URL. Account deletion removes the row. The app bundles the mascot images and optional generated images remain in Drive.
 
 If a mascot save returns `Unknown action: setPresetAvatar`, compare the running deployment with the app's configured URL. Updating spreadsheet headers cannot add a missing action to a previously deployed script.

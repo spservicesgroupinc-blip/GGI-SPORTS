@@ -13,6 +13,8 @@
  * 5. SELFIE GENERATION (optional): Project Settings -> Script Properties ->
  *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-...).
  *    Ready-made avatars work without an API key.
+ *    Setup copies old Users.avatarUrl values into Avatars once. Leave the
+ *    original column in place as a backup until the upgrade is verified.
  *
  */
 
@@ -20,6 +22,7 @@ const DB_SPREADSHEET_ID = "1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo";
 
 const SHEETS = {
   USERS: "Users",
+  AVATARS: "Avatars",
   EVENTS: "Events",
   REGISTRATIONS: "Registrations",
   SESSIONS: "Sessions",
@@ -30,7 +33,8 @@ const SHEETS = {
 };
 
 const HEADERS = {
-  [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen", "avatarUrl"],
+  [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"],
+  [SHEETS.AVATARS]: ["userId", "avatarUrl", "updatedAt"],
   [SHEETS.EVENTS]: ["id", "title", "date", "location", "description", "capacity", "createdBy", "createdAt", "town"],
   [SHEETS.REGISTRATIONS]: ["id", "eventId", "userId", "timestamp"],
   [SHEETS.SESSIONS]: ["token", "userId", "expiresAt"],
@@ -40,7 +44,7 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
-const BACKEND_VERSION = "2026-12-14.1";
+const BACKEND_VERSION = "2026-12-14.2";
 const SCHEMA_KEY = "schema:" + DB_SPREADSHEET_ID + ":" + BACKEND_VERSION;
 const SCHEMA_CACHE_SEC = 300;        // Re-check schema at most every 5 min
 const TOKEN_CACHE_SEC = 300;         // Cache validated tokens for up to 5 min
@@ -109,7 +113,7 @@ function setup() {
 /** Sanity check: verifies all sheets, headers, and optional Script Properties. */
 function diagnose() {
   const problems = [];
-  const ss = setupSheets(true);
+  const ss = getDb();
   for (const name of Object.values(SHEETS)) {
     const sheet = ss.getSheetByName(name);
     if (!sheet) {
@@ -117,9 +121,9 @@ function diagnose() {
       continue;
     }
     const expected = HEADERS[name];
-    const actual = sheet.getRange(1, 1, 1, expected.length).getValues()[0];
+    const actual = sheet.getRange(1, 1, 1, Math.min(sheet.getMaxColumns(), expected.length)).getValues()[0];
     for (let c = 0; c < expected.length; c++) {
-      if (String(actual[c]).toLowerCase() !== String(expected[c]).toLowerCase()) {
+      if (String(actual[c] || "").trim().toLowerCase() !== expected[c].toLowerCase()) {
         problems.push(name + ": header column " + (c + 1) + " is '" + actual[c] + "', expected '" + expected[c] + "'");
       }
     }
@@ -263,7 +267,8 @@ function getDb() {
 }
 
 const TEXT_COLS = {
-  [SHEETS.USERS]: [1, 3, 8],
+  [SHEETS.USERS]: [1, 3],
+  [SHEETS.AVATARS]: [1, 2],
   [SHEETS.EVENTS]: [1, 3, 7],
   [SHEETS.REGISTRATIONS]: [1, 2, 3],
   [SHEETS.SESSIONS]: [1, 2],
@@ -305,6 +310,29 @@ function ensureSheet_(ss, name, formatAll) {
   }
 }
 
+// Runs under the setup lock. Existing rows, including explicit resets, win
+// even if a previous migration completed before its marker could be saved.
+function migrateLegacyAvatars_(ss) {
+  const users = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
+  if (String(users[0][7] || "").trim().toLowerCase() !== "avatarurl") return;
+  const sheet = ss.getSheetByName(SHEETS.AVATARS);
+  const existing = avatarUrls_(ss);
+  const rows = [];
+  const now = new Date().toISOString();
+  for (let i = 1; i < users.length; i++) {
+    const id = String(users[i][0] || "");
+    const url = String(users[i][7] || "").trim();
+    if (!id || existing.has(id) || !/^(\/club\/|https:\/\/)/i.test(url)) continue;
+    rows.push([sanitizeCell_(id), url, now]);
+    existing.set(id, url);
+  }
+  if (!rows.length) return;
+  const last = sheet.getLastRow();
+  const capacity = sheet.getMaxRows();
+  if (last + rows.length > capacity) sheet.insertRowsAfter(capacity, last + rows.length - capacity);
+  sheet.getRange(last + 1, 1, rows.length, 3).setValues(rows);
+}
+
 function setupSheets(force) {
   const ss = getDb();
   const cache = CacheService.getScriptCache();
@@ -315,10 +343,14 @@ function setupSheets(force) {
     if (!force && cache.get(SCHEMA_KEY) === "1") return;
     const props = PropertiesService.getScriptProperties();
     const formatKey = "textFormats:" + DB_SPREADSHEET_ID;
-    const formatAll = force || props.getProperty(formatKey) !== "4";
+    const formatAll = force || props.getProperty(formatKey) !== "5";
     for (const name of Object.keys(HEADERS)) ensureSheet_(ss, name, formatAll);
+    const migrationKey = "avatarsMigrated:" + DB_SPREADSHEET_ID;
+    const migrate = props.getProperty(migrationKey) !== "1";
+    if (migrate) migrateLegacyAvatars_(ss);
     SpreadsheetApp.flush();
-    if (formatAll) props.setProperty(formatKey, "4");
+    if (migrate) props.setProperty(migrationKey, "1");
+    if (formatAll) props.setProperty(formatKey, "5");
     cache.put(SCHEMA_KEY, "1", SCHEMA_CACHE_SEC);
   });
   return ss;
@@ -336,7 +368,7 @@ function doGet() {
       success: true,
       version: BACKEND_VERSION,
       database: "ready",
-      features: ["setPresetAvatar", "reactToMessage", "messagesOnly"]
+      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly"]
     });
   } catch (err) {
     console.error("Database setup failed", err);
@@ -548,8 +580,7 @@ function handleRegister(fullName, password, town) {
       role,
       nowIso,
       townsStr,
-      nowIso,
-      ""
+      nowIso
     ]);
     return generateSession(userId, name, role, townsStr);
   });
@@ -585,7 +616,7 @@ function handleLogin(fullName, password) {
         }
         const parsedTowns = parseJsonArray_(data[i][5]);
         const session = generateSession(String(data[i][0]), String(data[i][1]), "admin", JSON.stringify(parsedTowns));
-        session.avatarUrl = data[i][7] || "";
+        session.avatarUrl = avatarUrls_(ss).get(String(data[i][0])) || "";
         return session;
       }
     }
@@ -719,6 +750,7 @@ function removeTownFromUser(town, userId) {
 
 function getMembers(town, usersDataOpt) {
   const data = usersDataOpt || getDb().getSheetByName(SHEETS.USERS).getDataRange().getValues();
+  const avatars = avatarUrls_(getDb());
   const townLower = town ? String(town).trim().toLowerCase() : "";
   const members = [];
 
@@ -737,7 +769,7 @@ function getMembers(town, usersDataOpt) {
       role: data[i][3],
       towns: townsObj,
       lastSeen: normalizeIso_(data[i][6]),
-      avatarUrl: data[i][7] || ""
+      avatarUrl: avatars.get(String(data[i][0])) || ""
     });
   }
   return members;
@@ -795,7 +827,7 @@ function deleteAccount(userId) {
     const usersData = usersSheet.getDataRange().getValues();
     const userRow = findRowIndex_(usersData, 0, uid);
     if (userRow === -1) throw new Error("User not found");
-    const avatarUrl = usersData[userRow][7] || "";
+    const avatarUrl = avatarUrls_(ss).get(uid) || "";
 
     // Collect active session tokens to evict from cache immediately.
     const sessionsSheet = ss.getSheetByName(SHEETS.SESSIONS);
@@ -810,6 +842,7 @@ function deleteAccount(userId) {
       deleteRowsWhere_(sessionsSheet, function (row) { return String(row[1]) === uid; });
     }
 
+    deleteRowsWhere_(ss.getSheetByName(SHEETS.AVATARS), row => String(row[0]) === uid);
     deleteRowsWhere_(usersSheet, function (row) { return String(row[0]) === uid; });
     deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) { return String(row[2]) === uid; });
     deleteRowsWhere_(ss.getSheetByName(SHEETS.MESSAGES), function (row) { return String(row[1]) === uid; });
@@ -828,12 +861,7 @@ function deleteAccount(userId) {
     } catch (e) { /* best effort */ }
   }
 
-  if (result.avatarUrl) {
-    try {
-      const fileId = extractDriveFileId_(result.avatarUrl);
-      if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
-    } catch (e) { /* file already gone */ }
-  }
+  trashGeneratedAvatar_(uid, result.avatarUrl);
 
   return { success: true };
 }
@@ -1087,12 +1115,7 @@ function resetAvatar(userId) {
 
 function replaceAvatar_(userId, url) {
   const oldUrl = saveAvatarUrl_(userId, url);
-  if (oldUrl && oldUrl !== url) {
-    try {
-      const fileId = extractDriveFileId_(oldUrl);
-      if (fileId) DriveApp.getFileById(fileId).setTrashed(true);
-    } catch (e) { /* file already gone */ }
-  }
+  if (oldUrl !== url) trashGeneratedAvatar_(userId, oldUrl);
 }
 
 function normalizeImageDataUrl_(image, mimeType) {
@@ -1127,22 +1150,53 @@ function storeAvatarFile_(userId, blob) {
   return "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w512";
 }
 
+function avatarUrls_(ss) {
+  const rows = ss.getSheetByName(SHEETS.AVATARS).getDataRange().getValues();
+  const urls = new Map();
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0]) urls.set(String(rows[i][0]), String(rows[i][1] || ""));
+  }
+  return urls;
+}
+
 function saveAvatarUrl_(userId, url) {
   return withLock_(function () {
     const ss = getDb();
-    const sheet = ss.getSheetByName(SHEETS.USERS);
+    const users = ss.getSheetByName(SHEETS.USERS);
+    const ids = users.getRange(1, 1, users.getLastRow(), 1).getValues();
+    if (findRowIndex_(ids, 0, userId) === -1) throw new Error("User not found");
+    const sheet = ss.getSheetByName(SHEETS.AVATARS);
     const data = sheet.getDataRange().getValues();
     const i = findRowIndex_(data, 0, userId);
-    if (i === -1) throw new Error("User not found");
-    const previous = data[i][7] || "";
-    sheet.getRange(i + 1, 8).setValue(url);
-    return previous;
+    const now = new Date().toISOString();
+    if (i === -1) {
+      if (url) sheet.appendRow([userId, url, now]);
+      return "";
+    }
+    sheet.getRange(i + 1, 2, 1, 2).setValues([[url, now]]);
+    return data[i][1] || "";
   });
 }
 
-function extractDriveFileId_(url) {
-  const m = String(url).match(/[?&]id=([A-Za-z0-9_-]+)/);
-  return m ? m[1] : null;
+// A sheet URL alone is never sufficient authority to remove a Drive file.
+function trashGeneratedAvatar_(userId, url) {
+  const m = String(url).match(/^https:\/\/drive\.google\.com\/thumbnail\?id=([A-Za-z0-9_-]+)(?:&|$)/);
+  if (!m) return;
+  try {
+    const folderId = PropertiesService.getScriptProperties().getProperty("AVATAR_FOLDER_ID");
+    if (!folderId) return;
+    const file = DriveApp.getFileById(m[1]);
+    const name = file.getName();
+    const prefix = "avatar-" + userId + "-";
+    if (!name.startsWith(prefix) || !/^\d+\.png$/.test(name.slice(prefix.length))) return;
+    const parents = file.getParents();
+    while (parents.hasNext()) {
+      if (parents.next().getId() === folderId) {
+        file.setTrashed(true);
+        return;
+      }
+    }
+  } catch (e) { /* Best effort after the successful sheet update. */ }
 }
 
 /* ============================================================
@@ -1183,14 +1237,15 @@ function reactToMessage_(userId, payload) {
     if (direct) {
       if (String(record[1]) !== userId && String(record[2]) !== userId) throw new Error("Message unavailable.");
     } else {
-      const town = String(record[5] || "").trim();
+      const town = String(record[5] || "").trim().toLowerCase();
       const users = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
       const i = findRowIndex_(users, 0, userId);
-      if (i < 0 || (town && (town !== payload.town || parseJsonArray_(users[i][5]).indexOf(town) < 0))) {
+      if (i < 0 || (town && (town !== String(payload.town || "").trim().toLowerCase() ||
+          !parseJsonArray_(users[i][5]).some(t => String(t).trim().toLowerCase() === town)))) {
         throw new Error("Message unavailable.");
       }
     }
-    const reactions = parseJsonArray_(record[col - 1]).filter(r => r.userId !== userId);
+    const reactions = parseJsonArray_(record[col - 1]).filter(r => r && String(r.userId) !== userId);
     if (emoji) reactions.push({ userId: userId, emoji: emoji });
     sheet.getRange(row, col).setValue(JSON.stringify(reactions));
     return { reactions: reactions };
@@ -1199,12 +1254,19 @@ function reactToMessage_(userId, payload) {
 
 function removeMemberReactions_(sheet, col, userId) {
   if (!sheet || sheet.getLastRow() <= 1) return;
-  const rows = sheet.getRange(2, col, sheet.getLastRow() - 1, 1).getValues();
-  rows.forEach(function (row, i) {
+  const range = sheet.getRange(2, col, sheet.getLastRow() - 1, 1);
+  const rows = range.getValues();
+  let changed = false;
+  for (const row of rows) {
+    if (!row[0]) continue;
     const reactions = parseJsonArray_(row[0]);
-    const kept = reactions.filter(r => r.userId !== userId);
-    if (kept.length !== reactions.length) sheet.getRange(i + 2, col).setValue(JSON.stringify(kept));
-  });
+    const kept = reactions.filter(r => r && String(r.userId) !== userId);
+    if (kept.length !== reactions.length) {
+      row[0] = kept.length ? JSON.stringify(kept) : "";
+      changed = true;
+    }
+  }
+  if (changed) range.setValues(rows);
 }
 
 function getMessages(town, usersDataOpt) {
@@ -1253,24 +1315,25 @@ function sendMessage(text, userId, fullName, town, clientId) {
   if (!message) throw new Error("Message can't be empty.");
   const cleanTown = String(town || "").trim().slice(0, 60);
 
+  const newId = messageId_(userId, clientId);
   return withLock_(function () {
     const ss = getDb();
     const sheet = getOrCreateSheet_(ss, SHEETS.MESSAGES);
+    if (clientId && messageRow_(sheet, newId)) return { id: newId };
 
     let name = String(fullName || "Member");
     const usersData = ss.getSheetByName(SHEETS.USERS).getDataRange().getValues();
     const idx = findRowIndex_(usersData, 0, userId);
     if (idx !== -1) name = String(usersData[idx][1]);
 
-    const newId = messageId_(userId, clientId);
-    if (clientId && messageRow_(sheet, newId)) return { id: newId };
     sheet.appendRow([
       newId,
       userId,
       sanitizeCell_(name),
       sanitizeCell_(message),
       new Date().toISOString(),
-      sanitizeCell_(cleanTown)
+      sanitizeCell_(cleanTown),
+      ""
     ]);
     return { id: newId };
   }, 5000);
@@ -1340,13 +1403,13 @@ function sendDirectMessage(userId, targetUserId, text, clientId) {
   const target = String(targetUserId || "").trim();
   if (!target) throw new Error("Recipient is missing.");
 
+  const newId = messageId_(userId, clientId);
   return withLock_(function () {
     const ss = getDb();
     const sheet = getOrCreateSheet_(ss, SHEETS.DIRECT_MESSAGES);
 
-    const newId = messageId_(userId, clientId);
     if (clientId && messageRow_(sheet, newId)) return { id: newId };
-    sheet.appendRow([newId, userId, target, sanitizeCell_(message), new Date().toISOString()]);
+    sheet.appendRow([newId, userId, target, sanitizeCell_(message), new Date().toISOString(), ""]);
     return { id: newId };
   }, 5000);
 }

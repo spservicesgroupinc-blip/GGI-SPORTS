@@ -6,6 +6,7 @@ import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
   onSignOut: () => void;
+  onAvatarChange: (url: string) => void;
   /** Leaves a town. Resolves with the updated membership list; throws on failure. */
   onLeaveTown: (town: string) => Promise<string[]>;
 }
@@ -29,7 +30,7 @@ function applyThemeMode(mode: ThemeMode) {
   if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
-export default function Profile({ onSignOut, onLeaveTown }: ProfileProps) {
+export default function Profile({ onSignOut, onLeaveTown, onAvatarChange }: ProfileProps) {
   const [fullName, setFullName] = useState(gasAuth.getFullName());
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -41,7 +42,7 @@ export default function Profile({ onSignOut, onLeaveTown }: ProfileProps) {
   const [themeMode, setThemeMode] = useState<ThemeMode>(
     () => (localStorage.getItem('ggi_theme') as ThemeMode) || 'light'
   );
-  const [avatarUrl, setAvatarUrl] = useState<string>(() => gasAuth.getAvatarUrl());
+  const avatarUrl = gasAuth.getAvatarUrl();
 
   // Delete account (CMP-02)
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -122,7 +123,7 @@ export default function Profile({ onSignOut, onLeaveTown }: ProfileProps) {
             <MemberAvatar name={gasAuth.getFullName()} src={avatarUrl} />
           </section>
 
-          <AvatarBuilder currentUrl={avatarUrl} onAvatarChange={setAvatarUrl} />
+          <AvatarBuilder currentUrl={avatarUrl} onAvatarChange={onAvatarChange} />
 
           {saved && (
             <div role="status" className="animate-pop-in px-4 py-3 bg-success/10 rounded-2xl flex items-center gap-2 text-success-text text-sm font-semibold">
