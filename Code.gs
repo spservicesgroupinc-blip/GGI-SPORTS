@@ -2,21 +2,18 @@
  * GGI Youth Sports — Google Apps Script backend (Code.gs)
  * ============================================================
  * SETUP INSTRUCTIONS
- * 1. Go to script.google.com -> New project.
- * 2. Paste this ENTIRE file into Code.gs and save.
- * 3. Run the `setup` function once from the editor (authorize when prompted).
- *    - Verifies/creates all tabs and headers in the pinned database sheet.
- *    - Every registered member has full admin capabilities.
- * 4. Deploy -> New deployment -> type: Web app
- *      Execute as: Me        Who has access: Anyone
- * 5. Copy the Web App URL (https://script.google.com/macros/s/.../exec)
- *    into the frontend .env.local as NEXT_PUBLIC_GAS_WEB_APP_URL.
- * 6. SELFIE GENERATION (optional): Project Settings -> Script Properties ->
+ * 1. Replace the contents of Code.gs in the GGI project and save.
+ * 2. Deploy -> Manage deployments -> Edit -> New version -> Deploy.
+ *    For a new deployment choose Web app, execute as Me, access Anyone.
+ *    Authorize when prompted. The owner needs access to the pinned spreadsheet.
+ * 3. Open /exec to check the version and database readiness. The first web
+ *    request sets up the database. No manual setup run is required.
+ * 4. If the deployment URL changes, update the app's GAS_URL_FALLBACK
+ *    or NEXT_PUBLIC_GAS_WEB_APP_URL override and rebuild the frontend.
+ * 5. SELFIE GENERATION (optional): Project Settings -> Script Properties ->
  *    add OPENROUTER_API_KEY = your OpenRouter API key (sk-or-v1-...).
  *    Ready-made avatars work without an API key.
  *
- * The app self-heals on first request: doPost calls setupSheets(),
- * so missing tabs or headers are repaired automatically at runtime.
  */
 
 const DB_SPREADSHEET_ID = "1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo";
@@ -43,6 +40,8 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
+const BACKEND_VERSION = "2026-12-14.1";
+const SCHEMA_KEY = "schema:" + DB_SPREADSHEET_ID + ":" + BACKEND_VERSION;
 const SCHEMA_CACHE_SEC = 300;        // Re-check schema at most every 5 min
 const TOKEN_CACHE_SEC = 300;         // Cache validated tokens for up to 5 min
 const SESSION_CLEANUP_SEC = 600;     // Purge expired sessions at most every 10 min
@@ -83,7 +82,7 @@ function onOpen() {
 }
 
 /**
- * Run ONCE from the editor (or the GGI Sports menu).
+ * Optional manual repair from the editor (or the GGI Sports menu).
  * Verifies all sheets, headers, and plain-text column formats. Safe to re-run.
  */
 function setup() {
@@ -98,11 +97,8 @@ function setup() {
     "Database: " + ss.getName() + "\n" +
     "URL: " + ss.getUrl() + "\n" +
     "Members: " + userCount + "\n\n" +
-    "Every member has full admin capabilities.\n\n" +
-    "Next: Deploy -> New deployment -> Web app\n" +
-    "Execute as: Me | Access: Anyone\n" +
-    "Then paste the /exec URL into the app's .env.local\n" +
-    "as NEXT_PUBLIC_GAS_WEB_APP_URL.";
+    "Editor version: " + BACKEND_VERSION + "\n" +
+    "Open the deployed /exec URL to compare its version with the editor.";
   Logger.log(message);
   try {
     SpreadsheetApp.getUi().alert("GGI Sports Setup", message, SpreadsheetApp.getUi().ButtonSet.OK);
@@ -266,73 +262,65 @@ function getDb() {
   }
 }
 
-function setupSheets(force) {
-  const ss = getDb();
-  const cache = CacheService.getScriptCache();
-  if (!force && cache.get("SCHEMA_REACTIONS_V1") === "1") {
-    return ss;
-  }
+const TEXT_COLS = {
+  [SHEETS.USERS]: [1, 3, 8],
+  [SHEETS.EVENTS]: [1, 3, 7],
+  [SHEETS.REGISTRATIONS]: [1, 2, 3],
+  [SHEETS.SESSIONS]: [1, 2],
+  [SHEETS.MESSAGES]: [1, 2, 4, 7],
+  [SHEETS.DIRECT_MESSAGES]: [1, 2, 3, 4, 6],
+  [SHEETS.SOCCER_LOGS]: [1]
+};
 
-  const TEXT_COLS = {
-    [SHEETS.USERS]: [1, 3],           // id, password hash
-    [SHEETS.EVENTS]: [1, 3, 7],       // id, date string, createdBy
-    [SHEETS.REGISTRATIONS]: [1, 2, 3],
-    [SHEETS.SESSIONS]: [1, 2],        // token, userId
-    [SHEETS.MESSAGES]: [1, 2],        // id, userId
-    [SHEETS.DIRECT_MESSAGES]: [1, 2, 3],
-    [SHEETS.SOCCER_LOGS]: [1]
-  };
-
-  const props = PropertiesService.getScriptProperties();
-  let needsRepair = props.getProperty("TEXT_FORMATS_V3") !== "1";
-
-  if (!needsRepair) {
-    for (const name of Object.keys(HEADERS)) {
-      const sheet = ss.getSheetByName(name);
-      if (!sheet || sheet.getLastColumn() < HEADERS[name].length) {
-        needsRepair = true;
-        break;
-      }
-    }
-  }
-
-  if (!needsRepair) {
-    cache.put("SCHEMA_REACTIONS_V1", "1", SCHEMA_CACHE_SEC);
-    return ss;
-  }
-
-  withLock_(function () {
-    for (const name of Object.keys(HEADERS)) {
-      const expected = HEADERS[name];
-      let sheet = ss.getSheetByName(name);
-      if (!sheet) {
-        sheet = ss.insertSheet(name);
-        sheet.appendRow(expected);
-        sheet.setFrozenRows(1);
-      } else {
-        const lastCol = sheet.getLastColumn();
-        if (lastCol < expected.length) {
-          sheet.getRange(1, lastCol + 1, 1, expected.length - lastCol).setValues([expected.slice(lastCol)]);
-          sheet.setFrozenRows(1);
-        }
-      }
-    }
-
-    if (props.getProperty("TEXT_FORMATS_V3") !== "1") {
-      for (const name of Object.keys(HEADERS)) {
-        const sheet = ss.getSheetByName(name);
-        const textCols = TEXT_COLS[name];
-        if (!sheet || !textCols) continue;
-        const rowsToFormat = Math.max(sheet.getMaxRows() - 1, 1);
-        for (const c of textCols) {
-          sheet.getRange(2, c, rowsToFormat, 1).setNumberFormat("@");
-        }
-      }
-      props.setProperty("TEXT_FORMATS_V3", "1");
+// Validate before writing. A blank label is repairable, but a different
+// field in the same position could mean data would go in the wrong column.
+function ensureSheet_(ss, name, formatAll) {
+  const expected = HEADERS[name];
+  const existing = ss.getSheetByName(name);
+  const sheet = existing || ss.insertSheet(name);
+  const columns = sheet.getMaxColumns();
+  if (columns < expected.length) sheet.insertColumnsAfter(columns, expected.length - columns);
+  const header = sheet.getRange(1, 1, 1, expected.length);
+  const values = header.getValues()[0];
+  const missing = [];
+  expected.forEach(function (field, i) {
+    const label = String(values[i] || "").trim();
+    if (!label) missing.push(i);
+    else if (label.toLowerCase() !== field.toLowerCase()) {
+      throw new Error("Setup stopped at " + name + " column " + (i + 1) +
+        ". Expected " + field + ". Check the header before writing club data.");
     }
   });
 
-  cache.put("SCHEMA_REACTIONS_V1", "1", SCHEMA_CACHE_SEC);
+  if (missing.length === expected.length) header.setValues([expected]);
+  else missing.forEach(i => sheet.getRange(1, i + 1).setValue(expected[i]));
+
+  if (formatAll || !existing || missing.length) {
+    const rows = sheet.getMaxRows();
+    if (rows < 2) sheet.insertRowsAfter(rows, 2 - rows);
+    if (sheet.getFrozenRows() === 0) sheet.setFrozenRows(1);
+    for (const col of (TEXT_COLS[name] || [])) {
+      sheet.getRange(2, col, Math.max(rows - 1, 1), 1).setNumberFormat("@");
+    }
+  }
+}
+
+function setupSheets(force) {
+  const ss = getDb();
+  const cache = CacheService.getScriptCache();
+  if (force) cache.remove(SCHEMA_KEY);
+  if (!force && cache.get(SCHEMA_KEY) === "1") return ss;
+  withLock_(function () {
+    // Another first request may have finished initialization while we waited.
+    if (!force && cache.get(SCHEMA_KEY) === "1") return;
+    const props = PropertiesService.getScriptProperties();
+    const formatKey = "textFormats:" + DB_SPREADSHEET_ID;
+    const formatAll = force || props.getProperty(formatKey) !== "4";
+    for (const name of Object.keys(HEADERS)) ensureSheet_(ss, name, formatAll);
+    SpreadsheetApp.flush();
+    if (formatAll) props.setProperty(formatKey, "4");
+    cache.put(SCHEMA_KEY, "1", SCHEMA_CACHE_SEC);
+  });
   return ss;
 }
 
@@ -340,10 +328,20 @@ function setupSheets(force) {
    Web App Entry Points
    ============================================================ */
 
+// Public status never includes member data, database IDs or credentials.
 function doGet() {
-  return ContentService.createTextOutput(
-    "Backend is running! Use POST to send data."
-  ).setMimeType(ContentService.MimeType.TEXT);
+  try {
+    setupSheets(false);
+    return sendResponse({
+      success: true,
+      version: BACKEND_VERSION,
+      database: "ready",
+      features: ["setPresetAvatar", "reactToMessage", "messagesOnly"]
+    });
+  } catch (err) {
+    console.error("Database setup failed", err);
+    return sendResponse({ success: false, version: BACKEND_VERSION, database: "setup failed" });
+  }
 }
 
 function doPost(e) {

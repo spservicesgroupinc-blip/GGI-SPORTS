@@ -36,20 +36,20 @@ Browser (this repo)  ──POST──▶  Google Apps Script Web App  ──▶ 
 ## Deploy to Vercel
 
 1. Import the repo into Vercel (framework preset: **Vite** — detected automatically).
-2. Set the environment variable:
+2. To override the bundled GGI deployment, set the project environment variable below for Production. Leave it unset to use the bundled URL.
    | Name | Value |
    |---|---|
    | `NEXT_PUBLIC_GAS_WEB_APP_URL` | your Apps Script `/exec` URL |
-3. Deploy. `vercel.json` rewrites all routes to the SPA while `privacy.html`, `terms.html`, and `support.html` remain served as static files.
+3. Redeploy after changing this variable. Vite includes the URL at build time.
 
 > The OpenRouter key (`OPENROUTER_API_KEY`) is **never** needed in Vercel — it lives only in the Apps Script project's Script Properties.
 
-## Backend setup (once)
+## Apps Script setup
 
-1. Create a new project at [script.google.com](https://script.google.com), paste `Code.gs`, run `setup()` once.
-   *(A brand-new club must first replace `DB_SPREADSHEET_ID` in `Code.gs` with its own database's ID.)*
-2. Deploy → New deployment → **Web app** → Execute as: Me · Who has access: Anyone.
-3. Copy the `/exec` URL into `.env.local` / Vercel env.
-4. *(Optional, for paid selfie generation)* Project Settings → Script Properties → add `OPENROUTER_API_KEY`. Ready-made mascots and initials work without this key.
+1. Replace the existing GGI project's `Code.gs` with this file and save. Keep the club's existing spreadsheet ID. The deployment owner needs edit access to that spreadsheet.
+2. Use **Deploy → Manage deployments → Edit → New version → Deploy** on the deployment the app calls. For a new deployment choose **Web app**, execute as **Me**, access **Anyone**, and authorize when prompted. Update the app URL if it changes.
+3. Open the deployment's `/exec` URL. The first GET or POST creates missing tabs and headers, including `Users.avatarUrl` and both reaction columns. This runs automatically. The optional `setup()` function forces another check. Conflicting headers stop setup to protect existing data.
+4. Check for `"database":"ready"` and `setPresetAvatar` in the response. Compare the version with `BACKEND_VERSION` in the editor. A generic "Backend is running" response comes from a release without this version check.
+5. For paid selfie generation only, set `OPENROUTER_API_KEY` in Apps Script project properties. Ready-made mascots and initials work without this key.
 
-For an existing club, update the web app with the latest `Code.gs` before publishing the frontend. Use Deploy → Manage deployments → Edit → New version → Deploy to keep the same URL. The `setPresetAvatar` action saves a bundled image path in the existing avatar column. On the first request, Apps Script adds the reactions header to column G of Messages and column F of DirectMessages. Keep these columns available. New clients reuse the same message ID on retry so a lost response doesn't create a second message.
+If a mascot save returns `Unknown action: setPresetAvatar`, compare the running deployment with the app's configured URL. Updating spreadsheet headers cannot add a missing action to a previously deployed script.
