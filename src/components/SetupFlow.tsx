@@ -141,7 +141,7 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && fullName.trim().length >= 2) submit(); }}
-            placeholder="Your full name"
+            aria-label="Your full name" placeholder="Your full name"
             className="w-full min-h-[52px] bg-surface border border-stroke focus:border-brand-500 rounded-full px-5 text-lg text-ink outline-none shadow-soft transition-colors placeholder:text-muted"
           />
         </div>
@@ -150,8 +150,8 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
       {step === 1 && (
         <div key="s1" className={direction === 'forward' ? 'animate-slide-in-right' : 'animate-slide-in-left'}>
           <StepHeader kicker="Next" title="Where do you play?" />
-          <p className="text-sm text-body-text mb-5">Pick your town — you can join more towns later.</p>
-          <div className="grid grid-cols-2 gap-2.5">
+          <p className="text-sm text-body-text mb-5">Pick a town. You can join others later.</p>
+          <div className="setup-towns">
             {TOWNS.map((t, i) => (
               <button
                 key={t}
@@ -185,8 +185,8 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && password.length >= 6) submit(); }}
-              placeholder="Your secret code"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !isRegistering && password.length >= 6) submit(); }}
+              aria-label="Your secret code" placeholder="Your secret code"
               className="w-full min-h-[52px] bg-surface border border-stroke focus:border-brand-500 rounded-full px-5 pr-12 text-lg text-ink outline-none shadow-soft transition-colors placeholder:text-muted"
             />
             <button
@@ -206,7 +206,7 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
           <div className="w-20 h-20 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
             <PartyPopper className="w-9 h-9 text-brand-600" />
           </div>
-          <h3 className="text-2xl font-extrabold text-ink tracking-tight mt-6">
+          <h3 className="club-display mt-6">
             You're in, {fullName.trim().split(' ')[0]}!
           </h3>
           <p className="text-body-text text-base mt-2 max-w-xs mx-auto">
@@ -217,14 +217,14 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
 
       {/* ---------- Nav buttons ---------- */}
       {step < 3 ? (
-        <div className="flex items-center justify-between gap-3 mt-7">
+        <div className="setup-actions flex items-center justify-between gap-3 mt-6">
           {step === 0 ? (
             <button
               type="button"
               onClick={onExitToSignIn}
               className="press min-h-[44px] px-4 text-sm font-semibold text-muted hover:text-ink"
             >
-              <ArrowLeft className="w-4 h-4 inline mr-1 -mt-0.5" /> Sign in instead
+              <ArrowLeft className="w-4 h-4 inline mr-1 -mt-0.5" /> Sign in
             </button>
           ) : (
             <button
@@ -239,7 +239,7 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
             type="button"
             onClick={submit}
             disabled={!canContinue || isRegistering}
-            className="press min-h-[48px] px-7 bg-brand-700 hover:bg-brand-600 text-white rounded-full text-base font-bold shadow-brand disabled:opacity-40 flex items-center gap-2"
+            className="club-action press disabled:opacity-40"
           >
             {isRegistering ? (
               <><Loader2 className="w-5 h-5 animate-spin" /> Creating…</>
@@ -278,7 +278,7 @@ function StepHeader({ kicker, title }: { kicker: string; title: string }) {
       <div className="flex items-center gap-1.5 text-brand-text text-xs font-bold uppercase tracking-[0.18em]">
         <Sparkles className="w-3.5 h-3.5" /> {kicker}
       </div>
-      <h3 className="text-2xl font-extrabold text-ink tracking-tight mt-1">{title}</h3>
+      <h3 className="club-display mt-1">{title}</h3>
     </div>
   );
 }

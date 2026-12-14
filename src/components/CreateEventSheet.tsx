@@ -141,7 +141,7 @@ export default function CreateEventSheet({ open, onClose, onCreated }: CreateEve
         type="button"
         aria-label="Close event creation"
         onClick={onClose}
-        className="absolute inset-0 bg-ink/30 backdrop-blur-[2px] animate-fade-in"
+        className="absolute inset-0 bg-black/50 backdrop-blur-[2px] animate-fade-in"
       />
       {/* Sheet panel */}
       <div
@@ -150,7 +150,7 @@ export default function CreateEventSheet({ open, onClose, onCreated }: CreateEve
       >
         <div className="sticky top-0 bg-canvas/95 backdrop-blur-sm -mx-5 px-5 pt-1 pb-2 z-10 flex items-center justify-between">
           <span className="absolute left-1/2 -translate-x-1/2 top-1.5 w-10 h-1.5 rounded-full bg-stroke" aria-hidden="true" />
-          <span className="text-xs font-bold uppercase tracking-[0.18em] text-brand-text pt-2">Organize</span>
+          <span className="club-label pt-2">Organize</span>
           <button
             ref={closeRef}
             type="button"
@@ -162,9 +162,9 @@ export default function CreateEventSheet({ open, onClose, onCreated }: CreateEve
           </button>
         </div>
 
-        <h2 className="text-2xl font-extrabold text-ink tracking-tight mt-2">Schedule an event</h2>
+        <h2 className="club-display mt-2">Schedule an event</h2>
         <p className="text-sm text-body-text mt-1 mb-5">
-          Games, practices, team dinners — if the club should know about it, put it on the board.
+          Add the details your teammates need to show up.
         </p>
 
         {error && (
@@ -279,11 +279,11 @@ export default function CreateEventSheet({ open, onClose, onCreated }: CreateEve
           <button
             type="submit"
             disabled={!canPublish || publishing}
-            className="press w-full min-h-[50px] bg-brand-700 hover:bg-brand-600 text-white rounded-full text-base font-bold shadow-brand disabled:opacity-40 flex items-center justify-center gap-2 mt-2"
+            className="press club-action w-full disabled:opacity-40 mt-2"
           >
             {publishing
               ? <><Loader2 className="w-5 h-5 animate-spin" /> Publishing…</>
-              : <><Calendar className="w-5 h-5" /> Put it on the board</>}
+              : <><Calendar className="w-5 h-5" /> Publish event</>}
           </button>
         </form>
       </div>

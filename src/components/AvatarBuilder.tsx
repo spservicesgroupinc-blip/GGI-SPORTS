@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Wand2, ImagePlus, Loader2, RefreshCw, Trash2, Sparkles, Camera, Check } from 'lucide-react';
+import { Wand2, Loader2, RefreshCw, Trash2, Sparkles, Camera, Check } from 'lucide-react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
 
 /* Avatar styles — the menu kids pick from. Keys must match AVATAR_STYLES in Code.gs. */
-const STYLES: { key: string; label: string; emoji: string }[] = [
-  { key: 'cartoon', label: 'Cartoon Star', emoji: '🌟' },
-  { key: 'superhero', label: 'Superhero', emoji: '🦸' },
-  { key: 'pixel', label: 'Pixel Player', emoji: '🕹️' },
-  { key: 'sticker', label: 'Sticker', emoji: '✨' },
-  { key: 'anime', label: 'Anime', emoji: '⚡' },
-  { key: 'card', label: 'Trading Card', emoji: '🏟️' },
+const STYLES: { key: string; label: string }[] = [
+  { key: 'cartoon', label: 'Cartoon Star' },
+  { key: 'superhero', label: 'Superhero' },
+  { key: 'pixel', label: 'Pixel Player' },
+  { key: 'sticker', label: 'Sticker' },
+  { key: 'anime', label: 'Anime' },
+  { key: 'card', label: 'Trading Card' },
 ];
 
 const LOADING_LINES = [
@@ -127,16 +127,21 @@ export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
   };
 
   return (
-    <section className="animate-rise-in animate-delay-150 rounded-3xl bg-gradient-to-br from-brand-100 to-brand-50 px-5 py-5 md:px-6">
-      <div className="flex items-center gap-3 mb-1">
-        <div className="w-10 h-10 rounded-full bg-surface shadow-soft flex items-center justify-center shrink-0">
-          <Wand2 className="w-5 h-5 text-brand-600" />
+    <section className="avatar-studio">
+      <h2 className="club-display">Avatar Studio</h2>
+      <p className="text-sm text-body-text mt-2">Pick a style and turn your selfie into a club avatar.</p>
+      {!isGenerating && (
+        <div className="avatar-options" role="group" aria-label="Avatar style examples">
+          {STYLES.map(s => (
+            <button type="button" key={s.key} onClick={() => setStyle(s.key)}
+              aria-pressed={style === s.key} className="press">
+              <img src={'/club/' + s.key + '.webp'} alt="" loading="lazy" />
+              {style === s.key && <Check size={18} strokeWidth={3} />}
+              {s.label}
+            </button>
+          ))}
         </div>
-        <div className="flex-1 min-w-0">
-          <h2 className="text-base font-extrabold text-ink">Avatar Studio</h2>
-          <p className="text-sm text-body-text">Turn a selfie into your club alter-ego</p>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div role="alert" className="mt-4 px-4 py-3 bg-danger/10 rounded-2xl text-sm text-danger-text flex items-start gap-2">
@@ -167,39 +172,21 @@ export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
               className="w-20 h-20 rounded-3xl object-cover shadow-soft shrink-0"
             />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-ink">Nice pic! Now pick a style:</p>
+              <p className="text-sm font-bold text-ink">{STYLES.find(s => s.key === style)?.label}</p>
               <button
                 onClick={() => setPhotoUrl(null)}
-                className="press mt-1.5 text-sm font-semibold text-muted hover:text-ink min-h-[36px]"
+                className="press mt-1.5 text-sm font-semibold text-muted hover:text-ink min-h-[44px]"
               >
                 Choose a different photo
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-2 mt-4">
-            {STYLES.map(s => (
-              <button
-                key={s.key}
-                onClick={() => setStyle(s.key)}
-                aria-pressed={style === s.key}
-                className={`press min-h-[64px] rounded-2xl px-2 flex flex-col items-center justify-center gap-1 ${
-                  style === s.key
-                    ? 'bg-brand-700 text-white shadow-brand'
-                    : 'bg-surface/85 text-body-text hover:text-ink shadow-soft'
-                }`}
-              >
-                <span className="text-xl leading-none">{s.emoji}</span>
-                <span className="text-xs font-bold leading-tight">{s.label}</span>
-              </button>
-            ))}
-          </div>
-
           <button
             onClick={generate}
             className="press mt-5 w-full min-h-[48px] bg-brand-700 hover:bg-brand-600 text-white rounded-full text-base font-bold shadow-brand flex items-center justify-center gap-2"
           >
-            <Wand2 className="w-5 h-5" /> Make my avatar!
+            <Wand2 className="w-5 h-5" /> Make my avatar
           </button>
         </div>
       ) : (
@@ -207,20 +194,10 @@ export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
         <div className="mt-5 animate-rise-in">
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="press w-full min-h-[96px] rounded-3xl border-2 border-dashed border-brand-300 bg-surface/60 hover:bg-surface flex flex-col items-center justify-center gap-1.5 text-center px-4"
+            className="press club-action w-full"
           >
-            {currentUrl ? (
-              <>
-                <RefreshCw className="w-6 h-6 text-brand-600" />
-                <span className="text-sm font-bold text-ink">Upload a new selfie to remix it</span>
-              </>
-            ) : (
-              <>
-                <Camera className="w-7 h-7 text-brand-600" />
-                <span className="text-sm font-bold text-ink">Take or pick a selfie</span>
-                <span className="text-xs text-muted">Square crop happens automatically</span>
-              </>
-            )}
+            {currentUrl ? <RefreshCw size={18} /> : <Camera size={18} />}
+            {currentUrl ? 'Choose a new selfie' : 'Take or pick a selfie'}
           </button>
           <input
             ref={fileInputRef}
@@ -232,7 +209,7 @@ export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
           />
 
           {currentUrl && (
-            <div className="mt-4 flex items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center gap-3">
               <div className="flex-1 flex items-center gap-3 min-w-0">
                 <img
                   src={currentUrl}
@@ -257,7 +234,7 @@ export default function AvatarBuilder({ onAvatarChange }: AvatarBuilderProps) {
 
           {!currentUrl && (
             <p className="text-xs text-muted mt-3 px-1 leading-relaxed">
-              Tips: face the camera, good light, no hats or sunglasses — and nothing you wouldn't show the whole club. Only upload a photo of yourself.
+              Use a clear photo of yourself. Your avatar will be visible to other club members.
             </p>
           )}
         </div>

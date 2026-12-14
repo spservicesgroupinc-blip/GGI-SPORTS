@@ -1,3 +1,4 @@
+import { MemberAvatar } from './ClubUI';
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, Loader2, ArrowLeft, AlertCircle } from 'lucide-react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
@@ -12,13 +13,14 @@ interface Message {
 
 interface ChatProps {
   onBack?: () => void;
+  members: { id: string; avatarUrl?: string }[];
   messages: Message[];
   isLoading: boolean;
   onRefresh: () => void;
   key?: string | null;
 }
 
-export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatProps) {
+export default function Chat({ onBack, members, messages, isLoading, onRefresh }: ChatProps) {
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [optimisticMessages, setOptimisticMessages] = useState<Message[]>([]);
@@ -39,13 +41,13 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
 
   useEffect(() => {
     if (messages.length > 0) {
-      setOptimisticMessages(prev => prev.filter(optMsg => !messages.some(m => m.id === optMsg.id || (m.text === optMsg.text && m.userId === optMsg.userId && new Date(m.timestamp).getTime() - new Date(optMsg.timestamp).getTime() < 5000))));
+      setOptimisticMessages(prev => prev.filter(optMsg => !messages.some(m => m.id === optMsg.id || (m.text === optMsg.text && m.userId === optMsg.userId && Math.abs(Date.parse(m.timestamp) - Date.parse(optMsg.timestamp)) < 5000))));
     }
   }, [messages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth' });
-  }, [uniqueMessages]);
+  }, [uniqueMessages.at(-1)?.id]);
 
   const send = async (textToSend: string, tempId: string) => {
     try {
@@ -105,8 +107,8 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <header className="pt-safe pb-3 flex items-center px-4 md:px-6 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">
+    <div className="flex flex-col flex-1 min-h-0">
+      <header className="chat-audience">
         {onBack && (
           <button
             onClick={onBack}
@@ -118,8 +120,8 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
           </button>
         )}
         <h2 className="sr-only">Town chat</h2>
-        <span className="flex-1 text-sm text-muted font-medium truncate hidden md:block">
-          Everyone in {gasAuth.getActiveTown() || 'your town'} can see this
+        <span className="flex-1 text-xs text-body-text font-semibold">
+          Visible to everyone in {gasAuth.getActiveTown() || 'your town'}
         </span>
       </header>
 
@@ -146,12 +148,13 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
             {uniqueMessages.map((msg) => {
               const isMe = msg.userId === currentUserId;
               return (
-                <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} mb-4 animate-rise-in`}>
+                <div key={msg.id} className={`chat-line flex flex-col ${isMe ? 'items-end mine' : 'items-start teammate'} mb-4 animate-fade-in`}>
+                  {!isMe && <MemberAvatar name={msg.fullName} src={members.find(m => m.id === msg.userId)?.avatarUrl} />}
                   <span className="text-xs text-muted mb-1 px-1">
                     {isMe ? 'You' : msg.fullName} · <span className="tabular">{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </span>
                   <div
-                    className={`px-4 py-2.5 rounded-3xl max-w-[85%] sm:max-w-[75%] ${
+                    className={`chat-bubble px-4 py-2.5 rounded-3xl max-w-[92%] ${
                       isMe
                         ? 'bg-brand-100 text-on-brand rounded-br-md'
                         : 'bg-surface text-body-text shadow-soft rounded-bl-md'
@@ -167,7 +170,7 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="p-4 pb-[calc(env(safe-area-inset-bottom)+76px)] md:pb-4 bg-canvas/85 backdrop-blur-md">
+      <div className="composer town-composer">
         <div className="max-w-3xl mx-auto">
           {sendError && (
             <div role="alert" className="flex items-center gap-2 mb-3 px-3 py-2.5 bg-danger/10 rounded-2xl text-sm text-danger-text">
@@ -189,7 +192,7 @@ export default function Chat({ onBack, messages, isLoading, onRefresh }: ChatPro
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Write a message..."
+              placeholder="Message the town…" aria-label="Town message"
               className="flex-1 min-h-[48px] bg-surface border border-stroke focus:border-brand-500 focus:bg-surface rounded-full px-5 text-ink text-base outline-none transition-colors placeholder:text-muted shadow-soft"
               disabled={isSending}
             />

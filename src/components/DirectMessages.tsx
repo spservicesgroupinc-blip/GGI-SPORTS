@@ -1,3 +1,4 @@
+import { MemberAvatar } from './ClubUI';
 import React, { useState, useEffect, useRef } from 'react';
 import { Send, ArrowLeft, Users, Circle, Clock, AlertCircle, Loader2 } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
@@ -32,6 +33,7 @@ interface DirectMessagesProps {
 
 export default function DirectMessages({ onBack, directMessages, members, markDMsAsSeen, seenMessageIds, isLoading = false, onFocusedChange }: DirectMessagesProps) {
   const [selectedUser, setSelectedUser] = useState<Member | null>(null);
+  const [search, setSearch] = useState('');
   const [inputText, setInputText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [optimisticDMs, setOptimisticDMs] = useState<DM[]>([]);
@@ -44,7 +46,7 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
 
   const currentUserId = gasAuth.getUserId();
 
-  const filteredMembers = members.filter(m => m.id !== currentUserId);
+  const filteredMembers = members.filter(m => m.id !== currentUserId && m.fullName.toLowerCase().includes(search.trim().toLowerCase()));
 
   const sortedMembers = [...filteredMembers].sort((a, b) => {
       const aMessages = directMessages.filter(m => (m.fromUserId === a.id || m.toUserId === a.id));
@@ -78,13 +80,13 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
   useEffect(() => {
     // Clear optimistic DMs once they appear in the real list
     if (directMessages.length > 0) {
-      setOptimisticDMs(prev => prev.filter(optMsg => !directMessages.some(m => m.id === optMsg.id || m.text === optMsg.text && m.fromUserId === optMsg.fromUserId && new Date(m.timestamp).getTime() - new Date(optMsg.timestamp).getTime() < 5000)));
+      setOptimisticDMs(prev => prev.filter(optMsg => !directMessages.some(m => m.id === optMsg.id || m.text === optMsg.text && m.fromUserId === optMsg.fromUserId && m.toUserId === optMsg.toUserId && Math.abs(Date.parse(m.timestamp) - Date.parse(optMsg.timestamp)) < 5000)));
     }
   }, [directMessages]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: reduceMotion.current ? 'auto' : 'smooth' });
-  }, [uniqueMessages, selectedUser]);
+  }, [uniqueMessages.at(-1)?.id, selectedUser]);
 
   const send = async (textToSend: string, tempId: string, targetUserId: string) => {
     try {
@@ -151,23 +153,30 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
       <div className="flex-1 flex flex-col h-full overflow-hidden relative">
         <header className="pt-safe pb-3 flex items-center gap-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
           <button
-            onClick={() => setSelectedUser(null)}
+            onClick={() => {
+              setInputText('');
+              setRetryPayload(null);
+              setSendError(null);
+              setSelectedUser(null);
+            }}
+            disabled={isSending}
             aria-label="Back to messages"
             title="Back"
-            className="p-3 -ml-2 rounded-full text-body-text hover:text-ink bg-sunken hover:bg-stroke transition-colors md:hidden"
+            className="p-3 -ml-2 rounded-full text-body-text hover:text-ink bg-sunken hover:bg-stroke transition-colors"
           >
             <ArrowLeft className="w-6 h-6" />
           </button>
+          <MemberAvatar name={selectedUser.fullName} src={selectedUser.avatarUrl} />
           <div className="flex-1 min-w-0">
             <h1 className="text-xl font-extrabold text-ink tracking-tight truncate flex items-center gap-2">
-              {selectedUser.fullName}
+              <span className="truncate">{selectedUser.fullName}</span>
               {isOnline(selectedUser.lastSeen) ? (
                 <Circle className="w-2.5 h-2.5 fill-success text-success" aria-label="Online" />
               ) : (
                 <Circle className="w-2.5 h-2.5 fill-stroke text-stroke" aria-label="Offline" />
               )}
             </h1>
-            <p className="text-xs text-muted font-medium">Messages</p>
+            <p className="text-xs text-muted font-medium">Direct message</p>
           </div>
         </header>
 
@@ -184,8 +193,8 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
               uniqueMessages.map((msg) => {
                 const isMine = msg.fromUserId === currentUserId;
                 return (
-                  <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'} max-w-[85%] ${isMine ? 'ml-auto' : 'mr-auto'} mb-4 animate-rise-in`}>
-                    <div className={`px-4 py-2.5 rounded-3xl ${
+                  <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end mine' : 'items-start'} max-w-[85%] ${isMine ? 'ml-auto' : 'mr-auto'} mb-4 animate-rise-in`}>
+                    <div className={`chat-bubble px-4 py-2.5 rounded-3xl ${
                       isMine
                         ? 'bg-brand-100 text-on-brand rounded-br-md'
                         : 'bg-surface text-body-text shadow-soft rounded-bl-md'
@@ -204,7 +213,7 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
           <div ref={messagesEndRef} className="h-4" />
         </div>
 
-        <div className="p-4 pb-[calc(env(safe-area-inset-bottom)+76px)] md:pb-4 bg-canvas/85 backdrop-blur-md shrink-0 z-10 w-full">
+        <div className="composer">
           <div className="max-w-3xl mx-auto">
             {sendError && (
               <div role="alert" className="flex items-center gap-2 mb-3 px-3 py-2.5 bg-danger/10 rounded-2xl text-sm text-danger-text">
@@ -226,7 +235,7 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder="Type a message..."
+                placeholder="Write a message…" aria-label="Direct message"
                 className="flex-1 min-h-[48px] bg-surface border border-stroke rounded-full px-5 text-ink text-base focus:outline-none focus:border-brand-500 focus:bg-surface transition-colors placeholder:text-muted shadow-soft"
                 disabled={isSending}
               />
@@ -249,12 +258,10 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden relative">
-      <header className="pt-safe pb-3 flex items-center gap-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-extrabold text-ink tracking-tight truncate">Direct</h1>
-          <p className="text-xs text-muted font-medium">Pick a teammate to message</p>
-        </div>
-      </header>
+      <div className="px-4 py-3">
+        <input className="member-search" type="search" placeholder="Find a teammate" aria-label="Find a teammate"
+          value={search} onChange={e => setSearch(e.target.value)} />
+      </div>
 
       <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-8 space-y-2">
         <div className="max-w-3xl mx-auto space-y-2.5">
@@ -273,7 +280,7 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
               <div className="w-16 h-16 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
                 <Users className="w-7 h-7 text-brand-600" />
               </div>
-              <p className="text-body-text mt-5 text-base max-w-xs mx-auto">No other members in your town yet.</p>
+              <p className="text-body-text mt-5 text-base max-w-xs mx-auto">{search ? 'No teammates match that name.' : 'No other members in your town yet.'}</p>
             </div>
           ) : (
             sortedMembers.map((member, i) => {
@@ -285,21 +292,10 @@ export default function DirectMessages({ onBack, directMessages, members, markDM
                 <button
                   key={member.id}
                   onClick={() => setSelectedUser(member)}
-                  className={`animate-rise-in ${STAGGER_DM[Math.min(i, 4)]} press w-full text-left bg-surface/85 hover:bg-surface shadow-soft hover:shadow-float rounded-3xl p-4 flex items-center gap-4`}
+                  className={`member-row animate-rise-in ${STAGGER_DM[Math.min(i, 4)]} press w-full text-left bg-surface/85 hover:bg-surface shadow-soft hover:shadow-float rounded-3xl p-4 flex items-center gap-4`}
                 >
                   <div className="relative shrink-0">
-                    {member.avatarUrl ? (
-                      <img
-                        src={member.avatarUrl}
-                        alt=""
-                        className="w-12 h-12 rounded-full object-cover bg-brand-100"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div className="w-12 h-12 bg-brand-100 text-on-brand rounded-full flex items-center justify-center text-lg font-extrabold uppercase">
-                        {member.fullName.substring(0, 2)}
-                      </div>
-                    )}
+                    <MemberAvatar name={member.fullName} src={member.avatarUrl} />
                     {isOnline(member.lastSeen) && (
                       <div className="absolute bottom-0.5 right-0.5 w-3 h-3 bg-success border-2 border-surface rounded-full"></div>
                     )}

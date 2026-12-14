@@ -1,3 +1,4 @@
+import { MemberAvatar } from './ClubUI';
 import React, { useState, useEffect } from 'react';
 import { fetchFromGas, gasAuth } from '../services/gasService';
 import { Users, Trash2, Calendar as CalendarIcon, Plus, ArrowLeft, Loader2, RefreshCw, AlertCircle, Check } from 'lucide-react';
@@ -120,7 +121,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
   const labelClasses = 'text-sm font-medium text-ink';
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
+    <div className="admin-page flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
       <header className="pt-safe pb-4 border-b border-stroke flex items-center px-4 md:px-8 bg-canvas/95 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3 md:gap-6">
         <button
           onClick={onBack}
@@ -131,7 +132,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
           <ArrowLeft className="w-6 h-6" />
         </button>
         <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-bold text-ink tracking-tight">Manage</h1>
+          <h1 className="club-display">Manage</h1>
           <p className="text-xs text-muted uppercase tracking-widest mt-0.5 font-semibold truncate">
             {activeTown ? `Managing ${activeTown}` : 'Manage Events & Members'}
           </p>
@@ -147,7 +148,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
 
       {/* Segmented tabs — one objective per view (ERG-02) */}
       <div className="px-4 md:px-8 pt-4 sticky top-[calc(max(env(safe-area-inset-top),1rem)+4rem)] z-[5] bg-canvas/95 backdrop-blur-md pb-3">
-        <div className="max-w-5xl mx-auto grid grid-cols-2 p-1 bg-sunken rounded-xl gap-1" role="tablist">
+        <div className="club-tabs max-w-5xl mx-auto" role="tablist">
           {(['events', 'members'] as AdminTab[]).map(t => (
             <button
               key={t}
@@ -307,7 +308,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
                   </div>
                 ))
               ) : members.map(member => (
-                <div key={member.id} className="py-3 flex items-center justify-between gap-3">
+                <div key={member.id} className="py-3 flex items-center justify-between gap-3"><MemberAvatar name={member.fullName} src={member.avatarUrl} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-ink font-semibold truncate">{member.fullName}</p>
                   </div>

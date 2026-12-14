@@ -21,7 +21,7 @@ function isStandalone() {
  * - iOS Safari: shows the "Share → Add to Home Screen" hint (no install prompt API exists).
  * Hidden in standalone mode (already installed) or after dismissal.
  */
-export default function InstallPrompt() {
+export default function InstallPrompt({ visible }: { visible: boolean }) {
   const [deferred, setDeferred] = useState<BIPEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
@@ -59,7 +59,7 @@ export default function InstallPrompt() {
     setDismissed(true);
   };
 
-  if (dismissed || isStandalone()) return null;
+  if (!visible || dismissed || isStandalone()) return null;
   if (!deferred && !showIosHint) return null;
 
   return (
@@ -68,8 +68,8 @@ export default function InstallPrompt() {
       aria-label="Install app"
       className="md:hidden fixed left-3 right-3 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-40 animate-rise-in"
     >
-      <div className="mx-auto max-w-md bg-surface/95 backdrop-blur-md border border-stroke/60 rounded-full shadow-float pl-4 pr-2 py-2 flex items-center gap-3">
-        <span className="w-9 h-9 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
+      <div className="mx-auto max-w-md bg-surface/95 backdrop-blur-md border border-stroke/60 rounded-2xl shadow-float pl-3 pr-2 py-2 flex items-center gap-2">
+        <span className="w-9 h-9 rounded-full bg-brand-100 max-[365px]:hidden flex items-center justify-center shrink-0">
           <Download className="w-4 h-4 text-brand-600" />
         </span>
         {deferred ? (

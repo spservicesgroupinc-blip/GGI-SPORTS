@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useRef } from 'react';
-import { Calendar, LayoutTemplate, Users, MapPin, Clock, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { Calendar, House, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
+import { EventTicket } from './components/ClubUI';
+import './club.css';
 import Login from './components/Login';
 import AdminPanel from './components/AdminPanel';
 import CreateEventSheet from './components/CreateEventSheet';
@@ -19,14 +21,13 @@ import { TOWNS } from './lib/towns';
 
 type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer';
 
-const STAGGER = ['', 'animate-delay-100', 'animate-delay-200', 'animate-delay-300', 'animate-delay-400'];
 
 /** Capacity 0 means "no limit" — those events can never be full. */
 const isEventFull = (event: { capacity: number; currentRegistrations: number }) =>
   event.capacity > 0 && event.currentRegistrations >= event.capacity;
 
-const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof LayoutTemplate }[] = [
-  { view: 'dashboard', label: 'Dashboard', icon: LayoutTemplate },
+const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof House }[] = [
+  { view: 'dashboard', label: 'Home', icon: House },
   { view: 'calendar', label: 'Events', icon: Calendar },
   { view: 'soccer', label: 'Train', icon: Target },
   { view: 'inbox', label: 'Inbox', icon: MessageSquare },
@@ -58,7 +59,7 @@ export default function App() {
 
   // Event board search & filter
   const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<'all' | 'week'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'week' | 'going'>('all');
 
   // Connection health (FND-03): stale-data banner instead of silent failure
   const [isStale, setIsStale] = useState(false);
@@ -159,7 +160,7 @@ export default function App() {
     }
   }, [directMessages, seenDirectMessageIds, members, view]);
 
-  const markDMsAsSeen = (fromUserId: string) => {
+  const markDMsAsSeen = useCallback((fromUserId: string) => {
     setSeenDirectMessageIds(prev => {
         const userId = gasAuth.getUserId();
         const newIds = directMessages
@@ -168,7 +169,7 @@ export default function App() {
             .filter(id => !prev.includes(id));
         return newIds.length > 0 ? [...prev, ...newIds] : prev;
     });
-  };
+  }, [directMessages]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
@@ -302,6 +303,9 @@ export default function App() {
     setActiveTown(gasAuth.getActiveTown());
     setUserTowns(gasAuth.getTowns());
     setSessionExpired(false);
+    setInboxTab('chat');
+    setDateFilter('all');
+    setSearchQuery('');
     // Fresh signups land in the Avatar Studio; sign-ins go to the Dashboard.
     if (opts?.initialView) setView(opts.initialView);
   };
@@ -364,6 +368,8 @@ export default function App() {
   };
 
   const handleEventCreated = async (town: string) => {
+    setSearchQuery('');
+    setDateFilter('all');
     // The new event lives in the town it was published to. If that isn't the
     // active town, switch the board there so the organizer actually sees it.
     if (town && town !== activeTown) {
@@ -376,9 +382,14 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    // Revoke the session server-side so a copied token stops working.
-    try { await fetchFromGas('logout'); } catch { /* best effort */ }
+    // Start revocation while the session token is still available.
+    void fetchFromGas('logout', {}, { silent: true });
     gasAuth.logout();
+    setEvents([]);
+    setMessages([]);
+    setDirectMessages([]);
+    setMembers([]);
+    setActiveTown(null);
     setIsAuthenticated(false);
     setView('dashboard');
   };
@@ -409,11 +420,14 @@ export default function App() {
         const q = searchQuery.trim().toLowerCase();
         if (!e.title?.toLowerCase().includes(q) && !e.location?.toLowerCase().includes(q)) return false;
       }
+      if (dateFilter === 'going') return e.attendees?.includes(gasAuth.getFullName());
       if (dateFilter === 'week') {
         const now = new Date();
-        const weekAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+        now.setHours(0, 0, 0, 0);
+        const weekAhead = new Date(now);
+        weekAhead.setDate(now.getDate() + 7);
         const d = new Date(e.date);
-        return d >= new Date(now.setHours(0, 0, 0, 0)) && d <= weekAhead;
+        return d >= now && d < weekAhead;
       }
       return true;
     })
@@ -464,8 +478,14 @@ export default function App() {
     </select>
   );
 
+  const mobileTown = (
+    <div className="club-town">
+      <MapPin size={16} />{townSelect(true)}<ChevronDown size={15} />
+    </div>
+  );
+
   return (
-    <div className="h-[100dvh] w-full text-body-text font-sans flex flex-col md:flex-row overflow-hidden">
+    <div className="club-shell h-[100dvh] w-full text-body-text font-sans flex flex-col md:flex-row overflow-hidden">
       {/* Sidebar - Desktop */}
       <aside className="hidden md:flex w-64 bg-surface/80 backdrop-blur-md border-r border-stroke/60 flex-col shrink-0">
         <div className="p-6 flex items-center gap-3">
@@ -534,37 +554,36 @@ export default function App() {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         {/* Global connection banner — covers every view (FND-03) */}
         {staleBanner}
+        {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
         {view === 'admin' ? (
           <AdminPanel
-            onBack={() => setView('calendar')}
+            onBack={() => { setView('calendar'); loadData({ force: true }); }}
           />
         ) : view === 'soccer' ? (
           <SoccerTracker />
         ) : view === 'inbox' ? (
-          <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <header className="pt-safe pb-3 flex items-center px-4 md:px-6 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">
-              <h2 className="text-xl font-extrabold text-ink tracking-tight flex-1">Inbox</h2>
-              <div className="grid grid-cols-2 p-1 bg-sunken rounded-full gap-1" role="tablist" aria-label="Inbox type">
-                <button
-                  role="tab"
-                  aria-selected={inboxTab === 'chat'}
-                  onClick={() => setInboxTab('chat')}
-                  className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'chat' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
-                >
-                  Town Chat
-                </button>
-                <button
-                  role="tab"
-                  aria-selected={inboxTab === 'dms'}
-                  onClick={() => setInboxTab('dms')}
-                  className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold transition-colors ${inboxTab === 'dms' ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'}`}
-                >
-                  Direct
-                </button>
-              </div>
-            </header>
+          <main className="club-page inbox-page">
+            {!dmThreadOpen && (
+              <header className="inbox-header">
+                <div className="club-art club-banner">
+                  <img src="/club/team.webp" alt="" />
+                  <p className="club-label">{activeTown}</p>
+                  <h1 className="club-display">Inbox</h1>
+                </div>
+                <div className="club-tabs" role="group" aria-label="Inbox type">
+                  <button aria-pressed={inboxTab === 'chat'} onClick={() => setInboxTab('chat')}>
+                    <Users size={17} /> Town chat
+                    {unreadMessagesCount > 0 && <b>{unreadMessagesCount}</b>}
+                  </button>
+                  <button aria-pressed={inboxTab === 'dms'} onClick={() => setInboxTab('dms')}>
+                    <MessageSquare size={17} /> Direct
+                    {unreadDirectMessagesCount > 0 && <b>{unreadDirectMessagesCount}</b>}
+                  </button>
+                </div>
+              </header>
+            )}
             {inboxTab === 'chat' ? (
-              <Chat key={activeTown} messages={messages} isLoading={isLoadingEvents} onRefresh={loadData} />
+              <Chat key={activeTown} members={members} messages={messages} isLoading={isLoadingEvents} onRefresh={loadData} />
             ) : (
               <DirectMessages
                 onBack={() => setView('dashboard')}
@@ -579,50 +598,44 @@ export default function App() {
           </main>
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Profile onBack={() => setView('dashboard')} onLeaveTown={handleLeaveTown} />
+            <Profile onSignOut={handleLogout} onLeaveTown={handleLeaveTown} />
           </main>
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Dashboard events={events} isLoading={isLoadingEvents} onViewEvents={() => setView('calendar')} />
+            <Dashboard events={events} isLoading={isLoadingEvents} townPicker={mobileTown}
+              onTrain={() => setView('soccer')} onProfile={() => setView('profile')}
+              onChat={() => { setInboxTab('chat'); setView('inbox'); }}
+              onViewEvents={id => {
+                setDateFilter('all');
+                setSearchQuery('');
+                setSelectedEventUrlId(id ?? null);
+                setView('calendar');
+              }} />
           </main>
         ) : (
           <div className="flex-1 flex overflow-hidden">
             <main className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
-              <header className="pt-safe pb-3 flex items-center justify-between px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0 gap-3">
-                <div className="flex-1 min-w-0">
-                  <h1 className="text-xl font-extrabold text-ink tracking-tight truncate">Events</h1>
-                  <p className="text-xs text-muted mt-0.5 hidden md:block uppercase tracking-widest font-semibold">Explore & Register</p>
-                  <div className="flex items-center gap-2 mt-1 md:hidden">
-                    <div className="relative -ml-1">
-                      {townSelect(true)}
-                      <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted pointer-events-none" />
-                    </div>
-                  </div>
-                  {townError && <p role="alert" className="md:hidden mt-1 text-xs text-danger font-medium">{townError}</p>}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={(e) => {
-                      createTriggerRef.current = e.currentTarget;
-                      setIsCreateEventOpen(true);
-                    }}
-                    aria-label="Create event"
-                    className="press min-h-[44px] pl-3.5 pr-4 rounded-full bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-bold transition-colors flex items-center gap-1.5 shadow-brand"
-                  >
-                    <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New event</span>
+              <header className="club-bar">
+                <div className="md:hidden">{mobileTown}</div>
+                <span className="hidden md:block font-bold text-ink">{activeTown}</span>
+                <div className="flex items-center gap-2">
+                  <button className="club-action press whitespace-nowrap" aria-label="Create event" onClick={e => {
+                    createTriggerRef.current = e.currentTarget;
+                    setIsCreateEventOpen(true);
+                  }}>
+                    <Plus size={17} /> New event
                   </button>
-                  {/* Open to every member — everyone is an admin now. */}
-                  <button
-                    onClick={() => setView('admin')}
-                    aria-label="Admin panel"
-                    className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke hover:text-ink text-body-text text-sm font-semibold transition-colors flex items-center gap-2 shrink-0"
-                  >
-                    <Settings className="w-4 h-4" /> <span className="hidden sm:inline">Admin</span>
+                  <button onClick={() => setView('admin')} aria-label="Admin panel" className="club-icon press">
+                    <Settings size={20} />
                   </button>
                 </div>
               </header>
-
-              <div className="p-4 md:p-8 pt-4 max-w-5xl mx-auto w-full flex-1 pb-28 md:pb-8">
+              <div className="event-board px-4 max-w-5xl mx-auto w-full flex-1">
+                <div className="club-art club-banner mb-4">
+                  <img src="/club/stadium.webp" alt="" />
+                  <p className="club-label">{new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', weekday: 'short' })}</p>
+                  <h1 className="club-display">Events</h1>
+                </div>
                 {/* Search & filter */}
                 <div className="flex flex-col sm:flex-row gap-3 mb-4 md:mb-6">
                   <div className="relative flex-1">
@@ -636,19 +649,15 @@ export default function App() {
                       className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-surface/85 border border-stroke/70 text-base text-ink outline-none focus:border-brand-500 focus:bg-surface placeholder:text-muted shadow-soft"
                     />
                   </div>
-                  <div className="flex gap-2" role="group" aria-label="Date filter">
-                    {(['all', 'week'] as const).map(f => (
+                  <div className="board-filters" role="group" aria-label="Filter events">
+                    {(['all', 'week', 'going'] as const).map(f => (
                       <button
                         key={f}
                         onClick={() => setDateFilter(f)}
                         aria-pressed={dateFilter === f}
-                        className={`press min-h-[44px] px-4 rounded-full text-sm font-semibold ${
-                          dateFilter === f
-                            ? 'bg-brand-700 text-white shadow-brand'
-                            : 'bg-sunken text-body-text hover:text-ink border border-stroke'
-                        }`}
+                        className="press"
                       >
-                        {f === 'all' ? 'All events' : 'This week'}
+                        {f === 'all' ? 'All events' : f === 'week' ? 'Next 7 days' : 'Going'}
                       </button>
                     ))}
                   </div>
@@ -672,7 +681,7 @@ export default function App() {
                     ))}
                   </div>
                 ) : filteredEvents.length === 0 ? (
-                  <div className="text-center py-14 px-6 mt-4 animate-pop-in">
+                  <div className="text-center py-5 px-1 animate-fade-in">
                     <div className="w-20 h-20 mx-auto rounded-full bg-brand-100 flex items-center justify-center animate-float">
                       <Calendar className="w-9 h-9 text-brand-600" />
                     </div>
@@ -681,22 +690,22 @@ export default function App() {
                     </h3>
                     <p className="text-base text-body-text mt-2 max-w-sm mx-auto">
                       {events.length === 0
-                        ? 'Be the first to organize something — practices, games, team dinners all live here.'
-                        : 'Try a different search or switch the date filter back to all events.'}
+                        ? 'Schedule the first game or practice for your town.'
+                        : 'Try another search or switch to All events.'}
                     </p>
-                    <div className="flex items-center justify-center gap-3 mt-6">
+                    <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
                       <button
                         onClick={() => loadData({ force: true })}
                         className="min-h-[44px] px-4 rounded-xl bg-sunken border border-stroke text-sm font-semibold text-body-text hover:text-ink active:scale-[0.98] transition-all flex items-center gap-2"
                       >
                         <RefreshCw className="w-4 h-4" /> Refresh
                       </button>
-                      {(searchQuery || dateFilter !== 'all') && (
+                      {events.length > 0 && (searchQuery || dateFilter !== 'all') && (
                         <button
                           onClick={() => { setSearchQuery(''); setDateFilter('all'); }}
                           className="min-h-[44px] px-4 rounded-xl bg-brand-100 text-brand-text text-sm font-semibold hover:bg-brand-300/40 active:scale-[0.98] transition-all"
                         >
-                          Clear search
+                          Clear filters
                         </button>
                       )}
                       {events.length === 0 && (
@@ -714,63 +723,10 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
-                    {filteredEvents.map((evt, i) => {
-                      const isSelected = selectedEventUrlId === evt.id;
-                      const isFull = isEventFull(evt);
-                      const fillPct = evt.capacity > 0 ? Math.min(100, Math.round((evt.currentRegistrations / evt.capacity) * 100)) : 0;
-                      const d = new Date(evt.date);
-                      return (
-                        <button
-                          key={evt.id}
-                          onClick={() => setSelectedEventUrlId(evt.id)}
-                          className={`animate-rise-in ${STAGGER[Math.min(i + 1, 4)]} press text-left bg-surface/85 hover:bg-surface rounded-3xl p-4 md:p-5 shadow-soft hover:shadow-float transition-all cursor-pointer ${
-                            isSelected ? 'ring-2 ring-brand-500 bg-surface' : ''
-                          }`}
-                        >
-                          <div className="flex items-start gap-4">
-                            {/* Playful date badge */}
-                            <div className="w-14 h-14 shrink-0 rounded-2xl bg-brand-100 text-brand-text flex flex-col items-center justify-center rotate-[-3deg]">
-                              <span className="text-[10px] font-extrabold tracking-widest leading-none">
-                                {d.toLocaleDateString(undefined, { month: 'short' }).toUpperCase()}
-                              </span>
-                              <span className="text-xl font-extrabold leading-none mt-0.5 tabular">{d.getDate()}</span>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h3 className="text-base font-bold text-ink leading-tight line-clamp-2">{evt.title}</h3>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm text-body-text">
-                                <span className="flex items-center gap-1.5 tabular">
-                                  <Clock className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                                  {d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
-                                </span>
-                                <span className="flex items-center gap-1.5 min-w-0">
-                                  <MapPin className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                                  <span className="truncate">{evt.location}</span>
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          {/* Capacity meter — 0 means no limit */}
-                          <div className="mt-4">
-                            <div className="flex items-center justify-between text-xs font-semibold mb-1.5">
-                              <span className={isFull ? 'text-warning-text' : 'text-muted'}>
-                                {evt.capacity === 0 ? 'No limit' : isFull ? 'Full — waitlist only' : 'Spots filling'}
-                              </span>
-                              <span className={`tabular ${isFull ? 'text-warning-text' : 'text-brand-text'}`}>
-                                {evt.capacity === 0 ? `${evt.currentRegistrations} going` : `${evt.currentRegistrations} / ${evt.capacity}`}
-                              </span>
-                            </div>
-                            {evt.capacity > 0 && (
-                              <div className="h-2 rounded-full bg-sunken overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full origin-left ${isFull ? 'bg-warning' : 'bg-gradient-to-r from-brand-300 to-brand-500'}`}
-                                  style={{ width: `${fillPct}%`, animation: 'grow-bar 500ms cubic-bezier(0.22,1,0.36,1) both' }}
-                                />
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
+                    {filteredEvents.map(evt => (
+                      <EventTicket key={evt.id} event={evt} myName={gasAuth.getFullName()}
+                        selected={selectedEventUrlId === evt.id} onOpen={setSelectedEventUrlId} />
+                    ))}
                   </div>
                 )}
               </div>
@@ -815,7 +771,7 @@ export default function App() {
               type="button"
               aria-label="Cancel joining town"
               onClick={() => setPendingJoinTown(null)}
-              className="absolute inset-0 bg-ink/30 backdrop-blur-[2px] animate-fade-in"
+              className="absolute inset-0 bg-black/50 backdrop-blur-[2px] animate-fade-in"
             />
             <div className="relative w-full md:max-w-sm bg-canvas rounded-t-[28px] md:rounded-3xl px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+24px)] animate-sheet-up shadow-float">
               <h2 className="text-xl font-extrabold text-ink tracking-tight">Join the {pendingJoinTown} club?</h2>
@@ -845,7 +801,7 @@ export default function App() {
         )}
 
         {/* Install suggestion — sits above the dock, only when not installed */}
-        <InstallPrompt />
+        <InstallPrompt visible={view === 'dashboard' && !pendingJoinTown} />
 
         {/* Member event organizer sheet — any signed-in user */}
         <CreateEventSheet
@@ -859,7 +815,7 @@ export default function App() {
 
         {/* Mobile Bottom Navigation — floating pill dock */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
-          <nav className="md:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+10px)] left-3 right-3 z-40 flex items-center gap-1 bg-surface/95 backdrop-blur-md border border-stroke/50 rounded-full shadow-float px-2 h-[64px]">
+          <nav aria-label="Main" className="club-dock md:hidden fixed bottom-[calc(env(safe-area-inset-bottom)+10px)] left-3 right-3 z-40 flex items-center gap-1 backdrop-blur-md rounded-full h-[64px]">
             {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => {
               const badge =
                 v === 'calendar' ? unreadEventsCount :
@@ -902,10 +858,15 @@ export default function App() {
               >
                 <ArrowLeft className="w-6 h-6" />
               </button>
-              <h2 className="text-lg font-bold text-ink truncate flex-1">{selectedEvent.title}</h2>
+              <h2 className="club-display flex-1">Event details</h2>
             </header>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-6">
+            <div className="event-info flex-1 overflow-y-auto p-4 space-y-5">
+              <div className="club-art event-cover">
+                <img src="/club/stadium.webp" alt="" />
+                <p className="club-label">{selectedEvent.town || activeTown}</p>
+                <h2 className="club-display">{selectedEvent.title}</h2>
+              </div>
               <EventDetailBody event={selectedEvent} />
             </div>
 
@@ -936,7 +897,7 @@ export default function App() {
       </div>
 
       {/* Action confirmation (create event, etc.) — announced to screen readers */}
-      {statusNotice && (
+      {statusNotice && view === 'calendar' && !selectedEvent && !isCreateEventOpen && !pendingJoinTown && (
         <div role="status" aria-live="polite" className="absolute top-safe pt-4 left-0 right-0 flex justify-center z-50 pointer-events-none px-4">
           <div className="bg-ink text-canvas text-sm font-semibold px-4 py-2.5 rounded-full shadow-float animate-drop-in max-w-[90%] text-center">
             {statusNotice}
@@ -1070,7 +1031,7 @@ function RegisterButton({ event, myName, registering, onRegister }: { event: any
     <button
       onClick={onRegister}
       disabled={registering}
-      className="press w-full min-h-[48px] py-3 bg-brand-700 hover:bg-brand-600 text-white rounded-full text-sm font-bold shadow-brand disabled:opacity-60 flex items-center justify-center gap-2"
+      className="club-action w-full press disabled:opacity-60"
     >
       {registering ? 'Registering…' : 'Register for Event'}
     </button>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { gasAuth } from '../services/gasService';
-import { Trophy, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
 import SetupFlow from './SetupFlow';
 
 interface LoginProps {
@@ -12,6 +12,7 @@ interface LoginProps {
 export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [fullName, setFullName] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(false);
@@ -55,43 +56,19 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
     }`;
 
   return (
-    <div className="min-h-[100dvh] flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="flex flex-col items-center mb-8 text-center animate-rise-in">
-          <div className="w-16 h-16 bg-gradient-to-br from-brand-500 to-brand-700 rounded-3xl rotate-[-5deg] flex items-center justify-center mb-5 shadow-brand">
-            <Trophy className="w-8 h-8 text-white animate-float" />
+    <div className="club-login">
+      <div className="w-full max-w-md mx-auto">
+        <header className="club-art login-cover animate-fade-in">
+          <img src="/club/sprint.webp" alt="" fetchPriority="high" />
+          <h1 className="club-display">GGI<br /><em>Youth</em><br />Sports</h1>
+        </header>
+        <div className="login-form">
+          <div className="club-tabs mb-5" role="group" aria-label="Account options">
+            <button type="button" aria-pressed={!isRegistering} disabled={isLoading}
+              onClick={() => { setIsRegistering(false); setError(null); }}>Sign In</button>
+            <button type="button" aria-pressed={isRegistering} disabled={isLoading}
+              onClick={() => { setIsRegistering(true); setError(null); setShowPassword(false); }}>Create Account</button>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-ink tracking-tight">GGI Youth Sports</h1>
-          <p className="text-body-text mt-2 text-base">
-            See upcoming club events and register in one tap
-          </p>
-          <p className="text-brand-text mt-1 text-xs uppercase tracking-widest font-bold">
-            Building Leadership Today
-          </p>
-        </div>
-
-        <div className="bg-surface/90 backdrop-blur-sm rounded-3xl p-8 shadow-float animate-pop-in animate-delay-150">
-          <div className="grid grid-cols-2 p-1.5 bg-sunken rounded-full mb-6 gap-1">
-            <button
-              type="button"
-              onClick={() => { setIsRegistering(false); setError(null); }}
-              className={`press min-h-[44px] rounded-full text-base font-semibold transition-colors ${
-                !isRegistering ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => { setIsRegistering(true); setError(null); }}
-              className={`press min-h-[44px] rounded-full text-base font-semibold transition-colors ${
-                isRegistering ? 'bg-surface text-ink shadow-soft' : 'text-body-text hover:text-ink'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
-
           {sessionExpired && !accountDeleted && !isRegistering && (
             <div role="status" className="bg-warning/10 text-warning-text p-3 rounded-2xl text-sm mb-6 flex items-start gap-2">
               <Clock className="w-4 h-4 mt-0.5 shrink-0" />
@@ -130,7 +107,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
               <input
                 id="fullName"
                 type="text"
-                autoComplete="name"
+                autoComplete="username"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 className={inputClasses(false)}
@@ -143,31 +120,37 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
               <label htmlFor="password" className="block text-sm font-medium text-ink mb-1.5">
                 Password
               </label>
-              <input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inputClasses(false)}
-                placeholder="Your password"
-                required
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={inputClasses(false) + ' pr-14'}
+                  placeholder="Your password"
+                  required
+                />
+                <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(v => !v)} className="absolute inset-y-0 right-1 w-12 grid place-items-center text-body-text">
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                </button>
+              </div>
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="press w-full min-h-[48px] py-3 bg-brand-700 hover:bg-brand-600 disabled:opacity-40 text-white rounded-full text-base font-bold shadow-brand focus-visible:outline-2 focus-visible:outline-brand-300 flex items-center justify-center gap-2"
+              className="club-action press w-full disabled:opacity-50"
             >
               {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isLoading ? 'Signing in…' : 'Sign In'}
+              {isLoading ? 'Signing in…' : <>Sign In <ArrowRight size={18} /></>}
             </button>
           </form>
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-muted">
           <a href="/privacy.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>
           <span aria-hidden="true">·</span>
           <a href="/terms.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Terms</a>
@@ -175,7 +158,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
           <a href="/support.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Support</a>
         </div>
 
-        <p className="text-center text-sm text-muted mt-4">
+        <p className="text-center text-xs text-muted mt-2 px-2">
           Grant, Grace, and Isaiah Russell are the owners of this club
         </p>
       </div>

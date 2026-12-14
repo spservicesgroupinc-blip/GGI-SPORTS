@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, Sparkles, LogOut, MapPin, X } from 'lucide-react';
+import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
+import { ClubMark, MemberAvatar } from './ClubUI';
 import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
-  onBack: () => void;
+  onSignOut: () => void;
   /** Leaves a town. Resolves with the updated membership list; throws on failure. */
   onLeaveTown: (town: string) => Promise<string[]>;
 }
@@ -28,7 +29,7 @@ function applyThemeMode(mode: ThemeMode) {
   if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
-export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
+export default function Profile({ onSignOut, onLeaveTown }: ProfileProps) {
   const [fullName, setFullName] = useState(gasAuth.getFullName());
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -103,43 +104,23 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
     }
   };
 
-  const handleSignOut = () => {
-    gasAuth.logout();
-    // Same channel the delete-account flow uses — App routes back to Login.
-    window.dispatchEvent(new Event('gas-unauthorized'));
-  };
-
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden">
-      <header className="pt-safe pb-3 px-4 md:px-8 bg-canvas/80 backdrop-blur-md sticky top-0 z-10 shrink-0">
-        <h1 className="text-xl font-extrabold text-ink tracking-tight">Profile</h1>
+    <div className="club-page profile-page">
+      <header className="club-bar">
+        <h1 className="club-display">Profile</h1>
+        <ClubMark />
       </header>
-      <div className="flex-1 overflow-y-auto px-4 md:px-8 pb-28 md:pb-10">
+      <div className="club-scroll">
         <div className="max-w-2xl mx-auto space-y-6">
-
-          {/* Identity — avatar with gradient ring, no box around it */}
-          <div className="flex items-center gap-5 animate-rise-in pt-2">
-            <div className="p-1 rounded-full bg-gradient-to-br from-brand-300 to-brand-700 shadow-brand shrink-0">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={`${gasAuth.getFullName()} avatar`}
-                  className="w-16 h-16 bg-surface rounded-full object-cover"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <div className="w-16 h-16 bg-surface rounded-full flex items-center justify-center text-xl font-extrabold text-brand-text uppercase">
-                  {gasAuth.getFullName().substring(0, 2)}
-                </div>
-              )}
-            </div>
+          <section className="club-art member-pass animate-fade-in">
+            <img src="/club/jersey.webp" alt="" />
             <div className="min-w-0">
-              <h2 className="text-2xl font-extrabold text-ink tracking-tight truncate">{gasAuth.getFullName()}</h2>
-              <p className="flex items-center gap-1.5 text-sm text-brand-text font-semibold mt-0.5">
-                <Sparkles className="w-3.5 h-3.5" /> Club member
-              </p>
+              <p className="club-label">Club member</p>
+              <h2 className="club-display">{gasAuth.getFullName()}</h2>
+              <span className="flex gap-1 items-center text-sm font-bold"><MapPin size={15} />{gasAuth.getActiveTown()}</span>
             </div>
-          </div>
+            <MemberAvatar name={gasAuth.getFullName()} src={avatarUrl} />
+          </section>
 
           {/* Avatar Studio — selfie → generated avatar */}
           <AvatarBuilder onAvatarChange={setAvatarUrl} />
@@ -153,7 +134,7 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
           {/* Full name row */}
           <section className="animate-rise-in animate-delay-100">
             <div className="flex items-center justify-between px-1 mb-2">
-              <h3 className="text-sm font-bold text-ink uppercase tracking-wider">Full Name</h3>
+              <h3 className="text-sm font-bold text-ink uppercase tracking-wider">Sign-in name</h3>
               {!isEditing && (
                 <button
                   onClick={() => setIsEditing(true)}
@@ -174,7 +155,7 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
             {isEditing ? (
               <div className="space-y-3">
                 <input
-                  id="profile-name"
+                  id="profile-name" aria-label="Full name"
                   type="text"
                   autoComplete="name"
                   value={fullName}
@@ -231,7 +212,7 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
               ))}
             </div>
             <p className="text-xs text-muted mt-2 px-1">
-              {themeMode === 'system' ? 'Following your device setting.' : themeMode === 'dark' ? 'Dark mode on.' : 'Bright mode — the default look.'}
+              {themeMode === 'system' ? 'Following your device setting.' : themeMode === 'dark' ? 'Dark mode on.' : 'Light mode on.'}
             </p>
           </section>
 
@@ -281,14 +262,14 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
           {/* Sign out — calm, reversible action; lives above the danger zone */}
           <section className="animate-rise-in animate-delay-200">
             <button
-              onClick={handleSignOut}
+              onClick={onSignOut}
               className="press w-full min-h-[56px] rounded-full bg-surface shadow-soft px-5 flex items-center gap-3 text-body-text hover:text-ink transition-colors"
             >
               <span className="w-10 h-10 rounded-full bg-brand-100 flex items-center justify-center shrink-0">
                 <LogOut className="w-5 h-5 text-brand-600" />
               </span>
               <span className="text-base font-bold">Sign out</span>
-              <span className="ml-auto text-xs text-muted font-semibold">See you at the next game</span>
+              <span className="ml-auto text-xs text-muted font-semibold">See you soon</span>
             </button>
           </section>
 
@@ -313,7 +294,7 @@ export default function Profile({ onBack, onLeaveTown }: ProfileProps) {
               </div>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center gap-3">
+            <div className="profile-danger mt-4 flex flex-wrap items-center gap-3">
               {!confirmingDelete ? (
                 <button
                   onClick={handleDeleteAccount}
