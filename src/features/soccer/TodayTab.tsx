@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Award, Check, Lock, Minus, PartyPopper, Pencil, Plus, Trophy, X } from 'lucide-react';
+import { Play, Check, Lock, Minus, PartyPopper, Pencil, Medal, Footprints, Star, Plus, Trophy, X } from 'lucide-react';
 import {
   DAY_LABELS, todayKey, weekKeys, parseKey,
   currentWeeklyStreak, completedWeeksTotal, longestWeeklyStreak,
   totalHabitLogs, countHabit, type SoccerData,
 } from './store';
-import { BADGES, HABITS, drillById, type HabitId } from './data';
-import SessionCoach from './SessionCoach';
+import { BADGES, HABITS, type HabitId } from './data';
+const badgeIcons = [Medal, Footprints, Star, Trophy];
 
 interface TodayTabProps {
   data: SoccerData;
+  onSession: (habit: HabitId) => void;
   onToggleHabit: (habitId: HabitId) => void;
   onSetRecord: (which: 'jugglePb' | 'wallPb', value: number) => void;
 }
@@ -21,11 +22,10 @@ type Which = 'jugglePb' | 'wallPb';
  * Hierarchy: today's checklist first, week progress second, records and
  * milestones third — the action a kid opens the tab to take is never buried.
  */
-export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabProps) {
+export default function TodayTab({ data, onSession, onToggleHabit, onSetRecord }: TodayTabProps) {
   const [editWhich, setEditWhich] = useState<Which | null>(null);
   const [editValue, setEditValue] = useState(0);
   const [celebrate, setCelebrate] = useState<string | null>(null);
-  const [sessionHabit, setSessionHabit] = useState<HabitId | null>(null);
 
   const today = todayKey();
   const week = useMemo(() => weekKeys(new Date()), []);
@@ -93,11 +93,11 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
   const daysToGoal = Math.max(0, GOAL - stampCount);
 
   return (
-    <div className="space-y-6">
+    <div className="training-day">
       {celebrate && (
         <div
           role="status"
-          className="animate-pop-in flex items-center gap-3 rounded-2xl bg-brand-100 px-4 py-3"
+          className="col-span-full animate-pop-in flex items-center gap-3 rounded-2xl bg-brand-100 px-4 py-3"
         >
           <span
             className="w-9 h-9 rounded-full bg-brand-700 text-white flex items-center justify-center shrink-0"
@@ -109,27 +109,17 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
         </div>
       )}
 
-      {/* 1 — the daily action */}
-      <section aria-labelledby="today-habits-heading" className="animate-rise-in">
-        <div className="flex items-end justify-between gap-3 px-1 mb-2.5">
-          <div>
-            <h2 id="today-habits-heading" className="text-xl font-extrabold text-ink tracking-tight">
-              Today's habits
-            </h2>
-            <p className="text-xs text-muted mt-0.5">Tap a habit to start your coached session.</p>
+      <section className="habit-section" aria-labelledby="today-habits-heading">
+        <div className="plan-banner">
+          <img src="/training/matchday.webp" alt="" />
+          <div className="relative p-5">
+            <p className="training-kicker"><i className="kit-stripes" /> {new Date().toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'})}</p>
+            <h1 className="training-type" id="today-habits-heading">Today's plan</h1>
+            <p className="text-sm font-bold" role="status">{allDone ? 'All habits complete!' : doneCount + ' of ' + HABITS.length + ' habits complete'}</p>
+            <div className="plan-progress" aria-hidden="true">{HABITS.map(h => <span key={h.id} data-done={doneToday.includes(h.id)} />)}</div>
           </div>
-          <span
-            key={allDone ? 'all-done' : 'in-progress'}
-            className={`shrink-0 inline-flex items-center gap-1 min-h-[32px] px-3 rounded-full text-xs font-extrabold tabular animate-pop-in ${
-              allDone ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-ink'
-            }`}
-            aria-label={`${doneCount} of ${HABITS.length} habits complete`}
-          >
-            {allDone && <Check className="w-3.5 h-3.5" strokeWidth={3} aria-hidden="true" />}
-            {allDone ? 'All done' : `${doneCount} of ${HABITS.length}`}
-          </span>
         </div>
-
+        <p className="text-sm font-semibold text-body-text my-4">Tap play for coaching or the circle to log a habit.</p>
         <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
           {HABITS.map(habit => {
             const done = doneToday.includes(habit.id);
@@ -146,7 +136,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                   <span
                     key={done ? 'logged' : 'open'}
                     className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                      done ? 'bg-brand-700 border-brand-700 text-white animate-pop-in' : 'border-stroke bg-surface'
+                      done ? 'bg-brand-700 border-brand-700 text-white animate-pop-in' : 'border-muted bg-surface'
                     }`}
                     aria-hidden="true"
                   >
@@ -156,18 +146,19 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                 {/* Main tap — launches the coach-led guided session */}
                 <button
                   type="button"
-                  onClick={() => setSessionHabit(habit.id)}
+                  onClick={() => onSession(habit.id)}
                   aria-label={`Start coached session: ${habit.title}`}
-                  className="press flex-1 min-w-0 min-h-[60px] py-2.5 pr-1 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
+                  className="press flex-1 min-w-0 min-h-[60px] p-3 flex items-center gap-3 text-left hover:bg-sunken/40 active:bg-sunken/60"
                 >
                   <span className="flex-1 min-w-0">
                     <span className={`block text-base font-bold leading-snug ${done ? 'text-muted' : 'text-ink'}`}>
                       {habit.title}
                     </span>
-                    <span className={`block text-sm leading-snug mt-0.5 truncate ${done ? 'text-brand-text font-semibold' : 'text-muted'}`}>
+                    <span className={`block text-sm leading-snug mt-0.5 ${done ? 'text-brand-text font-semibold' : 'text-muted'}`}>
                       {done ? 'Done today' : habit.detail}
                     </span>
                   </span>
+                  <span className="habit-play"><Play fill="currentColor" size={15} /></span>
                 </button>
               </div>
             );
@@ -224,7 +215,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                           : 'bg-sunken text-muted'
                   }`}
                 >
-                  <span className={`text-[11px] font-extrabold uppercase tracking-wide ${stamped[i] ? 'text-white/80' : ''}`}>
+                  <span className={`text-xs font-extrabold uppercase tracking-wide ${stamped[i] ? 'text-white/80' : ''}`}>
                     {DAY_LABELS[i]}
                   </span>
                   {stamped[i] ? (
@@ -237,9 +228,9 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
             })}
           </div>
 
-          <p className="text-[11px] leading-snug text-muted mt-2.5 flex items-start gap-1.5">
+          <p className="text-xs leading-snug text-muted mt-2.5 flex items-start gap-1.5">
             <Trophy className="w-3.5 h-3.5 text-brand-600 shrink-0 mt-px" aria-hidden="true" />
-            Any habit stamps the day. Four stamped days banks the week.
+            Log any habit on four days to reach your weekly goal.
           </p>
         </div>
       </section>
@@ -250,7 +241,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
           <h2 id="progress-heading" className="text-xs font-extrabold text-muted uppercase tracking-[0.14em]">
             Your progress
           </h2>
-          <span className="text-[11px] text-muted tabular">
+          <span className="text-xs text-muted tabular">
             {unlockedCount} of {BADGES.length} milestones
           </span>
         </div>
@@ -258,7 +249,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
         <div className="rounded-3xl bg-surface shadow-soft overflow-hidden">
           <div>
             <div className="px-4 pt-3.5 pb-2">
-              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted">Personal bests</h3>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted">Personal bests</h3>
             </div>
             <div role="list" aria-label="Personal bests">
               <PBRow
@@ -283,9 +274,10 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
           </div>
 
           <div className="border-t border-stroke/60 px-4 py-3.5">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-muted mb-2.5">Milestones</h3>
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted mb-2.5">Milestones</h3>
             <ul role="list" className="grid grid-cols-2 gap-2">
-              {BADGES.map(badge => {
+              {BADGES.map((badge, i) => {
+                const Icon = badgeIcons[i] ?? Medal;
                 const isUnlocked = unlocked[badge.id];
                 return (
                   <li
@@ -299,7 +291,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                       }`}
                       aria-hidden="true"
                     >
-                      {isUnlocked ? <Award className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
+                      {isUnlocked ? <Icon className="w-5 h-5" /> : <Lock className="w-4 h-4" />}
                     </span>
                     <span className={`text-xs font-bold leading-tight min-w-0 ${isUnlocked ? 'text-ink' : 'text-muted'}`}>
                       {badge.title}
@@ -309,7 +301,7 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
                 );
               })}
             </ul>
-            <p className="text-[11px] leading-snug text-muted mt-3">
+            <p className="text-xs leading-snug text-muted mt-3">
               {nextLocked ? (
                 <>Next up: <span className="font-semibold text-body-text">{nextLocked.hint}</span></>
               ) : (
@@ -364,29 +356,14 @@ export default function TodayTab({ data, onToggleHabit, onSetRecord }: TodayTabP
             <button
               type="button"
               onClick={saveRecord}
-              className="press mt-3 w-full min-h-[44px] rounded-full bg-brand-700 hover:bg-brand-600 text-white font-bold shadow-brand"
+              disabled={editWhich === 'wallPb' && editValue === 0}
+              className="press disabled:opacity-40 mt-3 w-full min-h-[44px] rounded-full bg-brand-700 hover:bg-brand-800 text-white font-bold shadow-brand"
             >
               Save best
             </button>
           </div>
         )}
       </section>
-
-      {/* Coach-led guided session — opened by tapping a habit row */}
-      {sessionHabit && (() => {
-        const habit = HABITS.find(h => h.id === sessionHabit);
-        const drill = habit ? drillById(habit.drillIds[0]) : undefined;
-        if (!habit || !drill) return null;
-        return (
-          <SessionCoach
-            habit={habit}
-            drill={drill}
-            alreadyDone={doneToday.includes(habit.id)}
-            onClose={() => setSessionHabit(null)}
-            onMarkHabit={onToggleHabit}
-          />
-        );
-      })()}
     </div>
   );
 }
@@ -424,8 +401,7 @@ function PBRow({
     <button
       type="button"
       onClick={onClick}
-      role="listitem"
-      aria-label={`${label}: ${value} ${unit}. Tap to update.`}
+      aria-label={`${label}, ${value} ${unit}. Tap to update.`}
       className={`press text-left ${classes} hover:bg-sunken/40 active:bg-sunken/60`}
     >
       {content}

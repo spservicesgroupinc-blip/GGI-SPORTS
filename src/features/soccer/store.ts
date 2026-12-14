@@ -126,7 +126,6 @@ export const syncFromBackend = async (local: SoccerData): Promise<SoccerData | n
     if (!remote || (!remote.logs && !remote.records)) return null;
     const merged = mergeData(local, remote);
     if (JSON.stringify(merged) !== JSON.stringify(local)) {
-      saveLocal(merged);
       return merged;
     }
     return null; // nothing new — don't touch React state

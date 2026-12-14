@@ -1,0 +1,313 @@
+@font-face {
+  font-family: 'Anton';
+  src: url('/training/anton.woff2') format('woff2');
+  font-display: swap;
+}
+
+/* Poster art keeps its ink and paper colors in both app themes. */
+.training {
+  --kit-black: #161514;
+  --kit-orange: var(--color-brand-500);
+  --gutter: 16px;
+  container-type: inline-size;
+  color: var(--color-ink);
+}
+.training-width {
+  width: min(100% - var(--gutter) * 2, 508px);
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.training-type {
+  font: 400 1em/1.12 'Anton', Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .01em;
+}
+.training-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.kit-stripes {
+  flex: none;
+  width: 22px;
+  height: 14px;
+  background: repeating-linear-gradient(90deg, var(--kit-orange) 0 5px, transparent 5px 8px);
+  transform: skew(-21deg);
+}
+.training button { cursor: pointer; }
+.training button:disabled { cursor: default; }
+.training button:focus-visible { outline: 3px solid var(--color-brand-400); outline-offset: 2px; }
+.training-nav, .library-tools, .sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.training-nav { padding: max(8px, env(safe-area-inset-top)) 0 10px; }
+.training-tabs, .library-switch { display: flex; gap: 2px; }
+.training-tabs button, .training-help, .library-switch button, .sheet-header button {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-body-text);
+  border-radius: 100px;
+}
+.training-tabs button { padding: 0 10px; position: relative; }
+.training-tabs button[aria-pressed=true] { color: var(--color-ink); }
+.training-tabs button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 12px;
+  height: 3px;
+  background: var(--kit-orange);
+}
+.training-count { background: var(--color-sunken); border-radius: 20px; font-size: 12px; padding: 2px 8px; }
+.training-help { padding-inline: 10px; }
+.training-poster, .plan-banner {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  background: var(--kit-black);
+  color: white;
+  border-radius: clamp(18px, 3cqw, 28px);
+}
+.training-poster > img, .plan-banner > img {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: -2;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  mask-image: linear-gradient(90deg, transparent, black 20%);
+}
+.training-poster::before, .plan-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg,var(--kit-black) 10%, #16151488 42%,transparent 61%);
+}
+.poster-copy { padding: clamp(20px, 3.6cqw, 40px) 5%; }
+.poster-copy .training-type {
+  margin: clamp(14px, 2cqw, 22px) 0 clamp(18px, 2.7cqw, 30px);
+  font-size: 11.8cqw;
+  transform: skewX(-8deg);
+  line-height: 1;
+  letter-spacing: -.015em;
+}
+.poster-copy .training-type span { display: block; color: var(--kit-orange); }
+.training-start {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 15px;
+  background: var(--kit-orange);
+  color: var(--kit-black);
+  font-weight: 800;
+  font-size: 14px;
+  border-radius: 100px;
+}
+.training-start:hover { background: var(--color-brand-400); }
+.library-tools { margin: clamp(18px, 2.8cqw, 32px) 0 9px; }
+.library-tools .training-type { font-size: clamp(26px, 3.6cqw, 36px); }
+.library-switch button[aria-pressed=true] { background: var(--color-sunken); color: var(--color-ink); }
+.library-switch button[aria-pressed=false] { color: var(--color-muted); }
+.library-filters {
+  overflow-x: auto;
+  display: flex;
+  gap: 8px;
+  margin-inline: -4px calc(-1 * var(--gutter));
+  padding: 4px var(--gutter) 18px 4px;
+  scroll-padding-inline: 6px;
+  scroll-snap-type: x proximity;
+}
+.library-filters button {
+  flex-shrink: 0;
+  font-size: 13px;
+  padding: 0 14px;
+  scroll-snap-align: start;
+  border-radius: 100px;
+  min-height: 44px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-stroke);
+  background: var(--color-surface);
+  color: var(--color-body-text);
+  transition: background-color .16s;
+}
+.library-filters button[aria-pressed=true] { background: var(--color-ink); color: var(--color-canvas); box-shadow: none; }
+.drill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 14px;
+}
+.drill-tile { position: relative; text-align: left; min-width: 0; display: flex; flex-direction: column; }
+.drill-image {
+  width: 100%;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  background: var(--color-sunken);
+  border-radius: 14px;
+  aspect-ratio: 1.36;
+}
+.drill-image img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; transition: transform .45s cubic-bezier(.2,.7,.2,1); }
+.drill-index {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  color: white;
+  font-size: 16px;
+  padding-right: 5px;
+  transform: skew(-8deg);
+  text-shadow: 0 1px 6px #000b;
+  border-bottom: 3px solid var(--kit-orange);
+}
+.drill-caption { display: block; margin-top: 10px; }
+.drill-caption .training-kicker { color: var(--color-brand-text); letter-spacing: .08em; }
+.drill-title { display: block; margin-top: 4px; font-weight: 800; font-size: clamp(16px,1.85cqw,20px); letter-spacing: -.035em; line-height: 1.26; }
+.drill-action {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 100%;
+  background: var(--color-sunken);
+  transition: background-color .18s, color .18s;
+  flex: none;
+}
+.drill-grid .drill-tile { display: grid; align-content: start; }
+.drill-grid .drill-image, .drill-grid .drill-action { grid-area: 1 / 1; }
+.drill-grid .drill-action { z-index: 1; place-self: end; margin: 8px; width: 32px; height: 32px; background: var(--color-surface); }
+.drill-grid .drill-action[data-logged=true] { color: var(--color-success-text); }
+.drill-list .drill-tile {
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
+  padding-block: 14px;
+  gap: 10px;
+  border-bottom: 1px solid var(--color-stroke);
+}
+.drill-list .drill-image { flex: none; width: clamp(88px,19cqw,155px); border-radius: 12px; }
+.drill-list .drill-caption { flex: 1; padding: 0; margin: 0; }
+.drill-list .drill-index { display: none; }
+.drill-action[data-logged=true] { background: var(--color-success-text); color: var(--color-surface); }
+@media (hover:hover) {
+  .drill-tile:hover img { transform: scale(1.055); }
+  .drill-tile:hover .drill-action { background: var(--kit-orange); color: var(--kit-black); }
+  .training-help:hover, .library-switch button:hover, .library-filters button[aria-pressed=false]:hover { background: var(--color-sunken); }
+}
+.training-sheet {
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  max-width: min(100%, 510px);
+  width: 100%;
+  max-height: min(94dvh, 100dvh - env(safe-area-inset-top));
+  margin: auto auto 0;
+  overflow: hidden;
+  border-radius: 26px 26px 0 0;
+}
+.training-sheet::backdrop { background: rgb(8 12 18 / .6); backdrop-filter: blur(5px); }
+.training-panel {
+  padding: 0 20px max(22px,env(safe-area-inset-bottom));
+  max-height: min(94dvh, 100dvh - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 70px 20px;
+}
+.sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--color-canvas);
+  padding: 8px 0;
+  margin-bottom: 6px;
+  gap: 10px;
+}
+.sheet-header button { background: var(--color-sunken); }
+.training-sheet .training-type { font-size: 32px; }
+.tactics-board {
+  --color-stroke: #ffffff65;
+  --color-ink: var(--kit-black);
+  --color-surface: white;
+  --color-brand-600: var(--kit-orange);
+  --color-success: #97efb2;
+  --color-info: #91caff;
+  height: clamp(140px, 25dvh, 216px);
+  border-radius: 18px;
+  margin: 16px 0;
+  color: white;
+  background:
+    linear-gradient(#ffffff09 1px,transparent 1px) center / 22px 22px,
+    linear-gradient(90deg,#ffffff09 1px,transparent 1px) center / 22px 22px,
+    radial-gradient(ellipse at center, #344450, #161e24);
+  overflow: hidden;
+}
+.training-poster img { right: -13%; }
+.poster-copy .training-kicker { letter-spacing: .07em; font-size: 11px; gap: 7px; }
+.poster-copy .kit-stripes { width: 15px; height: 11px; }
+@media (max-width: 382px) {
+  .training-tabs button { padding: 0 7px; gap: 5px; }
+  .training-poster img { right: -20%; }
+  .poster-copy .training-kicker { font-size: 10px; }
+  .training-start { font-size: 13px; padding-inline: 12px; }
+  .training-panel { padding-inline: 14px; }
+  .drill-list .drill-action { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .training *, .training *::before, .training *::after { animation: none !important; transition: none !important; }
+  .training .dg-run-weave, .training .dg-run-juggle { display: none; }
+  .training .press:active, .training .drill-tile:hover img { transform: none; }
+}
+.plan-banner > img { mask-image: linear-gradient(90deg,transparent,black 45%); }
+.plan-banner .training-type { font-size: clamp(30px, 7cqw, 60px); margin: 16px 0; transform: skew(-7deg); }
+.plan-progress { display: flex; gap: 5px; margin-top: 9px; max-width: 47%; width: 224px; }
+.plan-progress span { background: #ffffff50; height: 6px; flex: 1; transform: skew(-20deg); }
+.plan-progress [data-done=true] { background: var(--kit-orange); }
+.plan-banner::before { background: linear-gradient(90deg,var(--kit-black) 0%, #161514d9 35%,transparent 80%); }
+.habit-play { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; color: var(--kit-black); background: var(--kit-orange); flex: none; }
+@container (max-width: 480px) {
+  .plan-banner > img { right: -18%; }
+}
+.coach-clock {
+  --color-stroke: #ffffff24;
+  --color-info: #97cafa;
+  display: grid;
+  justify-items: center;
+  padding: 12px 0 22px;
+  color: white;
+  background: linear-gradient(#0a0b0bd6,#08090ad6), url(/training/pitch.webp) right center / cover;
+  border-radius: 22px;
+}
+.clock-readout { font: 400 clamp(38px, 9dvh, 72px)/1 'Anton', Impact, sans-serif; }
+
+.training-day { display: grid; grid-template-columns: minmax(0,1fr); gap: 24px; align-items: start; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tactics-board .dg-foot { animation-name: sole-tap; }
+  .tactics-board .dg-foot-r { --reach: -31px; }
+  .training-sheet[open] { animation: sheet-up .24s ease-out; }
+}
+@keyframes sole-tap {
+  0%, 48%, 100% { transform: none; }
+  25% { transform: translate(var(--reach,31px), -34px) scale(1.08); }
+}
+
+@media (max-height: 700px) {
+  .training-panel .coach-clock { padding-block: 4px 10px; }
+  .training-panel .dg-session-start > * { margin-block: 0 10px; }
+  .training-panel .training-type { font-size: 27px; }
+  .training-panel .tactics-board { margin: 10px 0; }
+}

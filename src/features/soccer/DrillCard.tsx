@@ -1,4 +1,5 @@
 import { Check, Crown, ListChecks, Sprout } from 'lucide-react';
+import TrainingSheet from './TrainingSheet';
 import DrillDiagram from './Diagrams';
 import DrillTimer from './DrillTimer';
 import { habitById, type Drill, type HabitId } from './data';
@@ -8,40 +9,23 @@ interface DrillCardProps {
   /** Which habit ids are already checked off today. */
   doneHabits: HabitId[];
   onMarkHabit: (habit: HabitId) => void;
-  /** Delay mount of the timer until needed (sheet/tab switches keep timers cheap). */
-  timerActive?: boolean;
+  onClose: () => void;
 }
 
-export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive = true }: DrillCardProps) {
+export default function DrillCard({ drill, doneHabits, onMarkHabit, onClose }: DrillCardProps) {
   const linked = drill.habitIds.map(id => habitById(id)).filter(Boolean);
   const allLinkedDone = drill.habitIds.every(id => doneHabits.includes(id));
 
   return (
-    <article className="animate-rise-in card-lift">
-      {/* Media slot — inline SVG diagram, or mediaUrl (GIF/MP4) when provided.
-          Kept short so the timer lands above the fold on a phone. Diagrams
-          are live demos; they zoom gently on hover. */}
-      <div className="relative rounded-3xl overflow-hidden bg-sunken aspect-[16/9] flex items-center justify-center group/diagram">
-        <div className="dg-glow" />
+    <TrainingSheet label={drill.title} kicker={drill.category} onClose={onClose}>
+      <h2 className="training-type text-3xl">{drill.title}</h2>
+      <p className="text-base text-body-text mt-2">{drill.setup}</p>
+      <div className="tactics-board">
         {drill.mediaUrl ? (
-          <img src={drill.mediaUrl} alt={`Demo animation for ${drill.title}`} className="w-full h-full object-cover" loading="lazy" />
-        ) : (
-          <div className="w-2/3 max-w-[220px] h-full py-2 text-body-text transition-transform duration-500 ease-out group-hover/diagram:scale-[1.045]">
-            <DrillDiagram kind={drill.diagram} />
-          </div>
-        )}
+          <img src={drill.mediaUrl} alt={drill.title} className="w-full h-full object-cover" />
+        ) : <DrillDiagram kind={drill.diagram} />}
       </div>
-
-      <h3 className="text-lg font-extrabold text-ink tracking-tight mt-3.5">{drill.title}</h3>
-      <p className="text-sm text-body-text mt-0.5">{drill.setup}</p>
-
-      {/* Timer sits directly under the setup — starting a round must never
-          require scrolling past the teaching content. */}
-      {timerActive && (
-        <div className="mt-4">
-          <DrillTimer drillId={drill.id} />
-        </div>
-      )}
+      <DrillTimer drillId={drill.id} />
 
       {/* Coaching cues */}
       <ul className="mt-4 pt-4 border-t border-stroke/60 space-y-2">
@@ -85,7 +69,7 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
         className={`press mt-4 w-full min-h-[48px] rounded-full flex items-center justify-center gap-2 text-base font-bold transition-colors ${
           allLinkedDone
             ? 'bg-success/15 text-success-text'
-            : 'bg-brand-700 hover:bg-brand-600 text-white shadow-brand'
+            : 'bg-brand-700 hover:bg-brand-800 text-white shadow-brand'
         }`}
       >
         {allLinkedDone ? (
@@ -99,6 +83,6 @@ export default function DrillCard({ drill, doneHabits, onMarkHabit, timerActive 
           Counts for: {linked.map(h => h!.title).join(' + ')}
         </p>
       )}
-    </article>
+    </TrainingSheet>
   );
 }

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
+import { ArrowUpRight, LayoutGrid, List, Check } from 'lucide-react';
 import DrillCard from './DrillCard';
-import { CATEGORIES, DRILLS, type DrillCategory, type HabitId } from './data';
+import { CATEGORIES, DRILLS, type Drill, type DrillCategory, type HabitId } from './data';
 
 interface GuideTabProps {
   doneHabits: HabitId[];
@@ -9,45 +10,50 @@ interface GuideTabProps {
 
 export default function GuideTab({ doneHabits, onMarkHabit }: GuideTabProps) {
   const [category, setCategory] = useState<'All' | DrillCategory>('All');
-
-  const drills = useMemo(
-    () => (category === 'All' ? DRILLS : DRILLS.filter(d => d.category === category)),
-    [category]
-  );
+  const [compact, setCompact] = useState(false);
+  const [selected, setSelected] = useState<Drill | null>(null);
+  const drills = DRILLS.filter(d => category === 'All' || d.category === category);
 
   return (
-    <div>
-      {/* Category filter pills */}
-      <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1" role="tablist" aria-label="Drill categories">
+    <section aria-labelledby="library-heading">
+      <div className="library-tools">
+        <h2 id="library-heading" className="training-type">Drill library</h2>
+        <div className="library-switch" role="group" aria-label="Library layout">
+          <button aria-label="Grid view" aria-pressed={!compact} onClick={() => setCompact(false)}><LayoutGrid size={19} /></button>
+          <button aria-label="List view" aria-pressed={compact} onClick={() => setCompact(true)}><List size={21} /></button>
+        </div>
+      </div>
+      <div className="library-filters no-scrollbar" role="group" aria-label="Drill categories">
         {CATEGORIES.map(cat => (
-          <button
-            key={cat}
-            type="button"
-            role="tab"
-            aria-selected={category === cat}
-            onClick={() => setCategory(cat)}
-            className={`press shrink-0 min-h-[44px] px-4 rounded-full text-sm font-bold transition-colors ${
-              category === cat ? 'bg-brand-700 text-white shadow-brand' : 'bg-surface shadow-soft text-body-text hover:text-ink'
-            }`}
-          >
-            {cat}
-          </button>
+          <button key={cat} aria-pressed={category === cat} onClick={event => {
+            setCategory(cat);
+            event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }}>{cat === 'All' ? 'All drills' : cat}</button>
         ))}
       </div>
-
-      {/* Drill cards — single column, generous rhythm. key={category} replays
-          the entrance stagger on every filter change. */}
-      <div className="mt-4 space-y-8 max-w-xl mx-auto" key={category}>
-        {drills.map((drill, i) => (
-          <div
-            key={drill.id}
-            className="animate-rise-in"
-            style={i > 0 ? { animationDelay: `${Math.min(i, 6) * 90}ms` } : undefined}
-          >
-            <DrillCard drill={drill} doneHabits={doneHabits} onMarkHabit={onMarkHabit} />
-          </div>
-        ))}
+      <div className={compact ? 'drill-list' : 'drill-grid'} key={category}>
+        {drills.map((drill, i) => {
+          const logged = drill.habitIds.every(id => doneHabits.includes(id));
+          const number = String(DRILLS.indexOf(drill) + 1).padStart(2, '0');
+          return (
+            <button key={drill.id} className="drill-tile animate-rise-in" style={{ animationDelay: i * 40 + 'ms' }}
+              onClick={() => setSelected(drill)} aria-label={drill.title + (logged ? ' · Habits logged today' : '')}>
+              <span className="drill-image">
+                <img src={'/training/' + drill.id + '.webp'} alt="" loading={i < 3 ? 'eager' : 'lazy'} />
+                <span className="drill-index training-type" aria-hidden="true">{number}</span>
+              </span>
+              <span className="drill-caption">
+                <span className="training-kicker">{drill.category}</span>
+                <span className="drill-title">{drill.title}</span>
+              </span>
+              <span className="drill-action" data-logged={logged}>
+                {logged ? <Check size={18} strokeWidth={3} /> : <ArrowUpRight size={20} strokeWidth={2.4} />}
+              </span>
+            </button>
+          );
+        })}
       </div>
-    </div>
+      {selected && <DrillCard drill={selected} doneHabits={doneHabits} onMarkHabit={onMarkHabit} onClose={() => setSelected(null)} />}
+    </section>
   );
 }

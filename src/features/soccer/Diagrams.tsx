@@ -23,11 +23,11 @@ const DASHED = '6 6';
 /** Dashed boundary suggesting the training grid. */
 function Frame() {
   return (
-    <rect
-      x="8" y="8" width="224" height="134" rx="14"
-      fill="none" stroke="var(--color-stroke)" strokeWidth="2"
-      strokeDasharray="1 7" strokeLinecap="round"
-    />
+    <g stroke="var(--color-stroke)" strokeWidth="1.25" fill="none">
+      <rect x="8" y="8" width="224" height="134" rx="4" opacity=".45" />
+      <path d="M24 8H12Q8 8 8 12V24 M216 8H228Q232 8 232 12V24 M8 126V138Q8 142 12 142H24 M216 142H228Q232 142 232 138V126" strokeWidth="2.5" />
+      <path d="M8 46H24V104H8 M232 46H216V104H232" opacity=".32" />
+    </g>
   );
 }
 
@@ -45,11 +45,13 @@ function Player({ x, y }: { x: number; y: number }) {
 function Ball({ x = 0, y = 0 }: { x?: number; y?: number }) {
   return (
     <g>
-      <circle cx={x} cy={y} r="7.5" fill="var(--color-surface)" stroke="var(--color-ink)" strokeWidth="2" />
-      <path
-        d={`M ${x} ${y - 3} L ${x - 2.9} ${y - 0.9} L ${x - 1.8} ${y + 2.4} L ${x + 1.8} ${y + 2.4} L ${x + 2.9} ${y - 0.9} Z`}
-        fill="var(--color-ink)"
-      />
+      <g transform={`translate(${x} ${y})`}>
+        <circle r="8.5" cy="1" fill="black" opacity=".4" />
+        <circle r="8" fill="white" stroke="var(--color-ink)" strokeWidth="1.2" />
+        <path d="M0-3.6L3.4-1 2 3H-2L-3.4-1Z M-2-7.1L0-5.6 2-7.1Z M6-4L5.7-1 7.5.1Z M-6-4L-5.7-1-7.5.1Z M6 4L3 4.5 3 7Z M-6 4L-3 4.5-3 7Z"
+          fill="var(--color-ink)" />
+        <path d="M0-3V-7 M3-1L7-2 M-3-1L-7-2 M2 3L4 6 M-2 3L-4 6" stroke="var(--color-ink)" strokeWidth=".7" />
+      </g>
     </g>
   );
 }
@@ -75,13 +77,13 @@ function Foot({
   return (
     <g>
       <g className={liftClass ? `dg-tb ${liftClass}` : undefined}>
-        <ellipse
-          cx={x} cy={y} rx="10" ry="4.5"
-          fill={INK} opacity="0.15" stroke={INK} strokeWidth="2"
-          transform={`rotate(${flip ? 18 : -18} ${x} ${y})`}
-        />
+        <g transform={`translate(${x} ${y - 3}) rotate(${flip ? -22 : 22}) scale(${flip ? -1 : 1} 1)`}>
+          <path d="M-5 8C-5 4-8-1-6-8Q-5-13 1-13Q6-13 6-6C6 0 4 1 5 8Q5 12 0 12Q-5 12-5 8Z"
+            fill="var(--color-brand-600)" stroke="white" strokeWidth="1.2" />
+          <path d="M-3-5H3 M-3-2H3 M-2 1H2 M-2 7Q0 5 2 7" fill="none" stroke="var(--color-ink)" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
       </g>
-      <text x={x} y={y + 17} textAnchor="middle" fontSize="10" fontWeight="800" fill={INK}>{label}</text>
+      <text x={x} y={y + 21} textAnchor="middle" fontSize="10" fontWeight="800" fill={INK}>{label}</text>
     </g>
   );
 }
@@ -207,8 +209,8 @@ export default function DrillDiagram({ kind }: DiagramProps) {
           <path className="dg-spark dg-s3" d="M 130 42 L 135 35" stroke="var(--color-brand-600)" strokeWidth="2.5" strokeLinecap="round" />
           <g className="dg-rest"><Ball x={92} y={108} /></g>
           <g className="dg-runner dg-run-juggle"><Ball /></g>
-          <Foot x={88} y={118} label="L" liftClass="dg-foot-j" />
-          <Foot x={152} y={118} flip label="R" liftClass="dg-foot-j dg-foot-jr" />
+          <Foot x={88} y={114} label="L" liftClass="dg-foot-j" />
+          <Foot x={152} y={114} flip label="R" liftClass="dg-foot-j dg-foot-jr" />
         </svg>
       );
 

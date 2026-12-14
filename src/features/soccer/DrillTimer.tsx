@@ -25,7 +25,11 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
   const lastBeepRef = useRef<number>(Number.POSITIVE_INFINITY);
   const remainingRef = useRef(30);
 
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   remainingRef.current = remaining;
+
+  useEffect(() => () => { void audioRef.current?.close().catch(() => {}); }, []);
 
   useEffect(() => {
     if (!running) return;
@@ -56,7 +60,7 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
   }, [running]);
 
   const ensureAudio = (): AudioContext | null => {
-    if (muted) return null;
+    if (mutedRef.current) return null;
     try {
       if (!audioRef.current) {
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -107,9 +111,9 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
   const display = Math.ceil(remaining);
 
   return (
-    <div className="flex items-center gap-3.5">
+    <div className="flex items-center gap-2.5">
       {/* Progress ring + readout */}
-      <div className="relative w-[84px] h-[84px] shrink-0" role="timer" aria-label={`Drill timer: ${display} seconds remaining`}>
+      <div className="relative w-[76px] h-[76px] shrink-0" role="timer" aria-label={`Drill timer: ${display} seconds remaining`}>
         <svg viewBox="0 0 84 84" className="w-full h-full -rotate-90">
           <circle cx="42" cy="42" r={R} fill="none" stroke="var(--color-stroke)" strokeWidth="7" />
           <circle
@@ -143,7 +147,7 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
               type="button"
               onClick={() => pick(p)}
               aria-pressed={duration === p}
-              className={`press min-h-[40px] px-3.5 rounded-full text-sm font-bold tabular transition-colors ${
+              className={`press min-h-[44px] px-3.5 rounded-full text-sm font-bold tabular transition-colors ${
                 duration === p ? 'bg-brand-700 text-white shadow-brand' : 'bg-sunken text-body-text hover:text-ink'
               }`}
             >
@@ -160,12 +164,12 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
               setRunning(r => !r);
             }}
             aria-label={running ? 'Pause timer' : 'Start timer'}
-            className={`press min-h-[44px] min-w-[44px] px-3.5 rounded-full flex items-center justify-center gap-1.5 text-sm font-bold text-white shadow-brand ${
-              running ? 'bg-ink' : 'bg-brand-700 hover:bg-brand-600'
+            className={`press min-h-[44px] min-w-[44px] px-3 rounded-full flex items-center justify-center gap-1.5 flex-1 text-sm font-bold text-white shadow-brand ${
+              running ? 'bg-ink !text-canvas' : 'bg-brand-700 hover:bg-brand-800'
             }`}
           >
             {running ? <Pause className="w-4.5 h-4.5" /> : <Play className="w-4.5 h-4.5" />}
-            <span className="hidden min-[380px]:inline">{running ? 'Pause' : remaining < duration && remaining > 0 ? 'Resume' : 'Start'}</span>
+            <span className="hidden min-[360px]:inline">{running ? 'Pause' : remaining < duration && remaining > 0 ? 'Resume' : 'Start'}</span>
           </button>
           <button
             type="button"

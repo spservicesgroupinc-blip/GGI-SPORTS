@@ -167,6 +167,7 @@ export const CATEGORIES: Array<'All' | DrillCategory> = [
   'Wall Passing',
   'Juggling',
   'Finishing',
+  'Recovery',
 ];
 
 export const drillById = (id: string): Drill | undefined => DRILLS.find(d => d.id === id);
