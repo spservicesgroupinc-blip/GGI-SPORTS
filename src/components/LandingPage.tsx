@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Asterisk, Check, ChevronDown, Flag, MapPin, Music2, Trophy, Utensils } from 'lucide-react';
 import { ClubMark, FooterMark } from './ClubUI';
 import { TOWNS } from '../lib/towns';
+import ParentInterest from './ParentInterest';
 import './landing.css';
 
 const stages = [
@@ -47,8 +48,9 @@ export default function LandingPage({ onTown }: { onTown: (town:string) => void 
           <p className="club-label">Youth-led soccer</p>
           <h1 className="club-display">Two Saturdays.<br/><em>One season.</em></h1>
           <p>Kids play. Teens coach. Families get their weekends back. Join us for two all-day soccer festivals packed with 30-minute games.</p>
-          <div className="landing-actions">{signup}
-            <button onClick={()=>jump('season')}>How it works <ChevronDown size={17}/></button>
+          <div className="landing-actions">
+            <button className="club-action press landing-signup" onClick={()=>jump('interest')}>Get season info <ChevronDown size={21}/></button>
+            <button onClick={()=>jump('join')}>Player signup <ArrowRight size={17}/></button>
           </div>
         </div>
       </section>
@@ -86,6 +88,7 @@ export default function LandingPage({ onTown }: { onTown: (town:string) => void 
         </details>)}</div>
       </section>
 
+      <ParentInterest />
       <footer className="landing-end" id="join" tabIndex={-1}>
         <Asterisk className="landing-star" aria-hidden="true"/>
         <h2 className="club-display">Who’s <em>in?</em></h2>

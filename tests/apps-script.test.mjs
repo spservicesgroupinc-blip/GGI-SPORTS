@@ -83,12 +83,42 @@ test('first GET initializes a blank database and reports the mascot action', () 
   assert.ok(status.features.includes('setPresetAvatar'));
   assert.ok(status.features.includes('avatarsSheet'));
   assert.ok(status.features.includes('dribbleRush'));
-  assert.equal(Object.keys(tabs).length, 10);
+  assert.ok(status.features.includes('parentInterest'));
+  assert.equal(Object.keys(tabs).length, 11);
+  assert.deepEqual(tabs.ParentInterest.rows[0], ['submittedAt','parentName','email','town','status','notes']);
   assert.equal(tabs.Users.rows[0].length, 7);
   assert.deepEqual(tabs.Avatars.rows[0], ['userId', 'avatarUrl', 'updatedAt']);
   assert.equal(tabs.Messages.rows[0][6], 'reactions');
   assert.equal(tabs.DirectMessages.rows[0][5], 'reactions');
   assert.ok(tabs.Avatars.formats.has(1) && tabs.Avatars.formats.has(2));
+});
+
+test('public interest requests create a sheet on first POST and preserve follow-up work on retries', () => {
+  const { post, tabs, get } = backend();
+  const request = { action: 'parentInterest', parentName: ' Taylor ', email: ' T@example.org ', town: 'Auburn' };
+  const saved = post(request);
+  assert.deepEqual(saved, { success: true, data: { saved: true } });
+  const rows = tabs.ParentInterest.rows;
+  assert.deepEqual(rows[1].slice(1), ['Taylor', 't@example.org', 'Auburn', 'New', '']);
+  rows[1][4] = 'Contacted';
+  rows[1][5] = 'Sent dates';
+  assert.deepEqual(post({ ...request, email: 't@example.org', parentName: 'Someone else' }), saved);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[1].slice(1), ['Taylor', 't@example.org', 'Auburn', 'Contacted', 'Sent dates']);
+  assert.equal(tabs.Users.rows.length, 1);
+  assert.equal(tabs.Registrations.rows.length, 1);
+  assert.ok(!JSON.stringify(get()).includes('t@example.org'));
+});
+
+test('interest form rejects invalid input and protects spreadsheet cells', () => {
+  const { post, tabs } = backend();
+  const request = { action: 'parentInterest', parentName: '=1+1', email: 'test@example.org', town: 'Other' };
+  for (const bad of [{ email: 'bad' }, { parentName: ' ' }, { parentName: 'x'.repeat(81) }, { town: '=1' }, { website: 'spam' }]) {
+    assert.equal(post({ ...request, ...bad }).success, false);
+  }
+  assert.equal(tabs.ParentInterest.rows.length, 1);
+  assert.ok(post(request).success);
+  assert.equal(tabs.ParentInterest.rows[1][1], "'=1+1");
 });
 
 test('first POST and repeat login persist all six mascots without an image API', () => {

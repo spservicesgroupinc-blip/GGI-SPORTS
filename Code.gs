@@ -21,6 +21,7 @@
 const DB_SPREADSHEET_ID = "1WxutWUuopihdH9pyOGMZafQ3_hS-svkuE2fiM6x6MXo";
 
 const SHEETS = {
+  INTEREST: "ParentInterest",
   USERS: "Users",
   AVATARS: "Avatars",
   EVENTS: "Events",
@@ -34,6 +35,7 @@ const SHEETS = {
 };
 
 const HEADERS = {
+  [SHEETS.INTEREST]: ["submittedAt", "parentName", "email", "town", "status", "notes"],
   [SHEETS.RUSH]: ["userId", "town", "day", "distance", "moves"],
   [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"],
   [SHEETS.AVATARS]: ["userId", "avatarUrl", "updatedAt"],
@@ -46,7 +48,7 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
-const BACKEND_VERSION = "2026-12-15.1";
+const BACKEND_VERSION = "2026-12-15.2";
 const SCHEMA_KEY = "schema:" + DB_SPREADSHEET_ID + ":" + BACKEND_VERSION;
 const SCHEMA_CACHE_SEC = 300;        // Re-check schema at most every 5 min
 const TOKEN_CACHE_SEC = 300;         // Cache validated tokens for up to 5 min
@@ -269,6 +271,7 @@ function getDb() {
 }
 
 const TEXT_COLS = {
+  [SHEETS.INTEREST]: [1, 2, 3, 4],
   [SHEETS.RUSH]: [1, 2, 3, 5],
   [SHEETS.USERS]: [1, 3],
   [SHEETS.AVATARS]: [1, 2],
@@ -371,12 +374,34 @@ function doGet() {
       success: true,
       version: BACKEND_VERSION,
       database: "ready",
-      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly", "penaltyWars", "dribbleRush"]
+      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly", "penaltyWars", "dribbleRush", "parentInterest"]
     });
   } catch (err) {
     console.error("Database setup failed", err);
     return sendResponse({ success: false, version: BACKEND_VERSION, database: "setup failed" });
   }
+}
+
+// Public write only. A retry must never overwrite staff notes or disclose a match.
+function saveParentInterest_(payload) {
+  const name = typeof payload.parentName === "string" ? payload.parentName.trim() : "";
+  const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : "";
+  const town = payload.town;
+  if (payload.website || !name || name.length > 80 || /[\x00-\x1f]/.test(name) ||
+      email.length > 254 || !/^[^\s@\x00-\x1f]+@[^\s@\x00-\x1f.]+(?:\.[^\s@\x00-\x1f.]+)+$/.test(email) ||
+      !["Huntertown", "Auburn", "Garrett", "Fort Wayne", "Other"].includes(town)) {
+    throw new Error("Check your name, email and town.");
+  }
+  return withLock_(function() {
+    const sheet = getDb().getSheetByName(SHEETS.INTEREST);
+    const count = sheet.getLastRow() - 1;
+    const cell = sanitizeCell_(email);
+    if (count > 0 && sheet.getRange(2, 3, count, 2).getValues().some(
+      row => (row[0] === email || row[0] === cell) && row[1] === town
+    )) return { saved: true };
+    sheet.appendRow([new Date().toISOString(), sanitizeCell_(name), cell, town, "New", ""]);
+    return { saved: true };
+  });
 }
 
 function doPost(e) {
@@ -397,6 +422,9 @@ function doPost(e) {
     const action = payload.action;
     let data = null;
 
+    if (action === "parentInterest") {
+      return sendResponse({ success: true, data: saveParentInterest_(payload) });
+    }
     if (action === "login") {
       data = handleLogin(payload.email || payload.fullName, payload.password);
       return sendResponse({ success: true, data });

@@ -27,6 +27,22 @@
 .landing-actions {display:flex;align-items:center;gap:20px;flex-wrap:wrap}
 .landing .landing-signup {min-height:55px;padding:12px 23px;gap:24px;font-size:16px;justify-content:space-between}
 .landing-actions button {font-size:14px}
+.parent-interest {display:grid;align-items:center;gap:28px;background:var(--accent);color:var(--pitch);color-scheme:light}
+.parent-interest .club-label {color:inherit}
+.parent-interest p:not(.club-label) {max-width:42ch;margin-top:16px}
+.parent-interest fieldset {min-width:0;display:grid;gap:14px}
+.parent-interest label {display:grid;gap:5px;font-size:14px;font-weight:800}
+.parent-interest :is(input:not([hidden]),select,button) {
+  width:100%;min-height:50px;padding:10px 16px;border-radius:12px;
+  font-size:16px;background:var(--paper);color:var(--pitch);font-weight:600;
+}
+.parent-interest button[type=submit] {background:var(--pitch);color:var(--paper);justify-content:space-between;margin-top:6px}
+.parent-interest button:disabled {cursor:wait}
+.parent-interest small {display:block;font-size:13px;margin-top:12px}
+.parent-interest form a {display:inline;text-decoration:underline}
+.parent-interest [role=alert] {padding:12px;background:var(--paper);border-radius:10px}
+.interest-confirm {padding:28px;background:var(--paper);border-radius:18px}
+.interest-confirm h3 {font-size:26px;font-weight:900}
 .landing-strip {
   display:flex; justify-content:space-between; padding:20px var(--gutter);
   background:var(--accent); font:400 clamp(15px,2.1vw,32px)/1.2 Anton,Impact,sans-serif; text-transform:uppercase;
@@ -71,13 +87,14 @@
 .landing-end .footer-mark {color:white}
 @media(max-width:759px) {
   .landing-copy .landing-signup {width:100%}
-  .landing-actions button {display:none}
+  .landing-actions {gap:4px;justify-content:center}
   .landing-strip {padding:16px 4%;font-size:clamp(13px,3.8vw,20px)}
   .landing-strip li {flex-direction:column;gap:6px}
   .landing-strip svg {width:22px;height:22px}
   .landing-faq br {display:none}
 }
 @media(min-width:760px) {
+  .parent-interest {grid-template-columns:1fr 1fr;gap:6vw}
   .landing-header {padding-block:17px}
   .landing-header nav {display:flex;gap:clamp(20px,3vw,52px);font-size:15px}
   .landing-header a {border:1.5px solid;border-radius:40px;padding-inline:20px}
@@ -103,9 +120,6 @@
   .landing-faq summary {font-size:clamp(17px,1.4vw,22px);padding:22px 0}
   .landing-end h2 {font-size:86px}
   .landing-end {padding-top:68px}
-}
-@media(min-width:760px) and (max-width:1090px) {
-  .landing-actions button {display:none}
 }
 @media(hover:hover) {
   .landing-signup:hover {background:#ff9b4b}
