@@ -183,7 +183,7 @@ export default function PenaltyWars({members,messages,games,peer,update,back,onF
   const picker=<KitPicker kit={kit} choose={i=>{setKit(i);store(key+'kit',i);}}/>;
   return <main className="pw">
     <header>
-      <button disabled={busy} aria-label={match?'Leave match':'Back home'} onClick={match?leave:back}><ArrowLeft/></button>
+      <button disabled={busy} aria-label={match?'Leave match':'Back to arcade'} onClick={match?leave:back}><ArrowLeft/></button>
       <ClubLogo/><b>Penalty Wars</b>
       <button aria-label="Game sound" aria-pressed={audio} onClick={()=>{sound.unlock(!audio);setAudio(!audio);store(key+'_audio',!audio);}}>{audio?<Volume2/>:<VolumeX/>}</button>
     </header>

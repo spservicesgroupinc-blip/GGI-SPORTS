@@ -5,6 +5,9 @@
 
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import type { Game } from './features/penalty/rules';
+import type { Race } from './features/rush/run';
+import './features/rush/arcade.css';
+const DribbleRush = lazy(() => import('./features/rush/DribbleRush'));
 const PenaltyWars = lazy(() => import('./features/penalty/PenaltyWars'));
 import { Calendar, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, Search, RefreshCw, WifiOff, AlertCircle, Plus, Trash2, Loader2 } from 'lucide-react';
 import { ClubMark, EventTicket, FooterMark } from './components/ClubUI';
@@ -54,7 +57,14 @@ export default function App() {
   const [inMatch, setInMatch] = useState(false);
   const [peer,setPeer]=useState('');
   const revision=useRef(0);
-  const play=(id='')=>{setPeer(id);setView('penalty');};
+  const [arcade,setArcade]=useState<'rush'|'wars'|'menu'>('menu');
+  const [challenge,setChallenge]=useState<Race>();
+  function openGame(game:'rush'|'wars'|'menu', id='', race?:Race) {
+    setPeer(id);
+    setChallenge(race);
+    setArcade(game);
+    setView('penalty');
+  }
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [selectedEventUrlId, setSelectedEventUrlId] = useState<string | null>(null);
   const [registeringEventId, setRegisteringEventId] = useState<string | null>(null);
@@ -462,6 +472,7 @@ export default function App() {
       setView('inbox');
       return;
     }
+    if (tab === 'penalty') return openGame('menu');
     if (tab === view) {
       const pane = content.current?.querySelector<HTMLElement>('[data-tab-scroll]');
       if (pane) pane.scrollTo({
@@ -470,7 +481,6 @@ export default function App() {
       });
       return;
     }
-    if (tab === 'penalty') return play();
     if (tab === 'inbox') {
       if (unreadDirectMessagesCount && !unreadMessagesCount) setInboxTab('dms');
       if (unreadMessagesCount && !unreadDirectMessagesCount) setInboxTab('chat');
@@ -618,9 +628,27 @@ export default function App() {
         {staleBanner}
         {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
         {view === 'penalty' ? (
-          <Suspense fallback={<div className="pw-loading" role="status">Loading Penalty Wars…</div>}>
+          <Suspense fallback={<div className="pw-loading" role="status"
+            style={arcade==='rush'?{backgroundImage:'linear-gradient(#06132770,#061327da),url(/club/sprint.webp)'}:undefined}>
+            {arcade==='rush'?'Loading Dribble Rush…':'Loading Penalty Wars…'}
+          </div>}>
+            {arcade==='menu'?(
+              <main className="ggi-arcade" data-tab-scroll="start">
+                <h1><ClubMark/> Arcade</h1>
+                <button className="arcade-rush" onClick={()=>openGame('rush')}>
+                  <span>Dribble<br/><em>Rush</em></span><b>Daily run →</b>
+                </button>
+                <button className="arcade-wars" onClick={()=>openGame('wars')}>
+                  <span>Penalty<br/><em>Wars</em></span><b>{badges.penalty?badges.penalty+' waiting':'Shootout'} →</b>
+                </button>
+              </main>
+            ):arcade==='rush'?(
+              <DribbleRush key={activeTown} focus={setInMatch} members={members} messages={directMessages}
+                challenge={challenge} send={inbox.actions.send} back={()=>openGame('menu')}/>
+            ):(
             <PenaltyWars key={activeTown} onFocusChange={setInMatch} peer={peer} messages={directMessages} games={games} members={members}
-              update={data=>{revision.current++;setGames(data);}} back={()=>setView('dashboard')}/>
+              update={data=>{revision.current++;setGames(data);}} back={()=>openGame('menu')}/>
+            )}
           </Suspense>
         ) : view === 'admin' ? (
           <AdminPanel
@@ -653,7 +681,7 @@ export default function App() {
               <Chat key={activeTown} members={members} messages={inbox.townMessages} isLoading={isLoadingEvents} actions={inbox.actions} />
             ) : (
               <DirectMessages
-                onPlay={play}
+                onPlay={id=>openGame('wars',id)} onRace={race=>openGame('rush','',race)}
                 key={activeTown}
                 actions={inbox.actions}
                 directMessages={inbox.directMessages}
@@ -889,7 +917,7 @@ export default function App() {
 
         {/* Reserve space for navigation and the mark outside the scrolling view. */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
-          <MobileDock current={view} navigate={navigate}
+          <MobileDock current={view} navigate={navigate} openGame={openGame}
             badges={{ ...badges, chat: unreadMessagesCount, dms: unreadDirectMessagesCount }} />
         )}
         <div className="club-bottom md:hidden"><FooterMark /></div>

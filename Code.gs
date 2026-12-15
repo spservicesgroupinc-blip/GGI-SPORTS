@@ -29,10 +29,12 @@ const SHEETS = {
   SETTINGS: "Settings",
   MESSAGES: "Messages",
   DIRECT_MESSAGES: "DirectMessages",
+  RUSH: "DribbleRush",
   SOCCER_LOGS: "SoccerLogs"
 };
 
 const HEADERS = {
+  [SHEETS.RUSH]: ["userId", "town", "day", "distance", "moves"],
   [SHEETS.USERS]: ["id", "fullName", "password", "role", "createdAt", "towns", "lastSeen"],
   [SHEETS.AVATARS]: ["userId", "avatarUrl", "updatedAt"],
   [SHEETS.EVENTS]: ["id", "title", "date", "location", "description", "capacity", "createdBy", "createdAt", "town"],
@@ -44,7 +46,7 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
-const BACKEND_VERSION = "2026-12-14.3";
+const BACKEND_VERSION = "2026-12-15.1";
 const SCHEMA_KEY = "schema:" + DB_SPREADSHEET_ID + ":" + BACKEND_VERSION;
 const SCHEMA_CACHE_SEC = 300;        // Re-check schema at most every 5 min
 const TOKEN_CACHE_SEC = 300;         // Cache validated tokens for up to 5 min
@@ -267,6 +269,7 @@ function getDb() {
 }
 
 const TEXT_COLS = {
+  [SHEETS.RUSH]: [1, 2, 3, 5],
   [SHEETS.USERS]: [1, 3],
   [SHEETS.AVATARS]: [1, 2],
   [SHEETS.EVENTS]: [1, 3, 7],
@@ -368,7 +371,7 @@ function doGet() {
       success: true,
       version: BACKEND_VERSION,
       database: "ready",
-      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly", "penaltyWars"]
+      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly", "penaltyWars", "dribbleRush"]
     });
   } catch (err) {
     console.error("Database setup failed", err);
@@ -475,6 +478,10 @@ function doPost(e) {
         break;
       case "pollData":
         data = pollData(userId, town, payload.messagesOnly === true);
+        break;
+      case "rushBoard":
+      case "rushSubmit":
+        data = rushBoard_(userId, payload);
         break;
       case "penaltySubmit":
       case "penaltyCancel":
@@ -847,6 +854,7 @@ function deleteAccount(userId) {
     }
 
     deletePenaltyHistory_(uid);
+    deleteRowsWhere_(ss.getSheetByName(SHEETS.RUSH), row => String(row[0]) === uid);
     deleteRowsWhere_(ss.getSheetByName(SHEETS.AVATARS), row => String(row[0]) === uid);
     deleteRowsWhere_(usersSheet, function (row) { return String(row[0]) === uid; });
     deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) { return String(row[2]) === uid; });
@@ -1586,3 +1594,148 @@ function deletePenaltyHistory_(uid) {
   }
 }
 
+
+// Only explicitly posted runs are shared. One best per player and town,
+// overwritten on the next day. Reconstruct the result from inputs alone.
+function rushVerify_(day, moves) {
+  if (!Array.isArray(moves) || moves.length > 3600) throw new Error("Invalid replay.");
+  let last = -1;
+  for (const input of moves) {
+    if (!Array.isArray(input) || input.length !== 2 || !Number.isInteger(input[0]) ||
+        input[0] <= last || input[0] > 36000 || ![-2,-1,1,2].includes(input[1]))
+      throw new Error("Invalid move.");
+    last = input[0];
+  }
+  const game = rushEngine_(day);
+  let index = 0;
+  while (!game.state.hit && game.state.tick < 36000) {
+    const input = moves[index];
+    game.step(input && input[0] === game.state.tick ? moves[index++][1] : 0);
+  }
+  if (!game.state.hit || index !== moves.length) throw new Error("Incomplete replay.");
+  return Math.floor(game.state.distance);
+}
+
+function rushBoard_(uid, payload) {
+  const day = new Date().toISOString().slice(0,10);
+  const town = String(payload.town || "").trim().toLowerCase();
+  if (!town || town.length > 60 || /^[=+@-]/.test(town)) throw new Error("Select a town.");
+  if (day !== payload.day) throw new Error("Start today's course.");
+  const ss = getDb();
+  const members = new Set(ss.getSheetByName(SHEETS.USERS).getDataRange().getValues()
+    .slice(1).filter(row => parseJsonArray_(row[5]).some(t => String(t).trim().toLowerCase() === town))
+    .map(row => String(row[0])));
+  if (!members.has(uid)) throw new Error("Join this town to race.");
+  const sheet = ss.getSheetByName(SHEETS.RUSH);
+  if (payload.action === "rushSubmit") {
+    const distance = rushVerify_(day, payload.moves);
+    withLock_(function () {
+      const rows = sheet.getDataRange().getValues();
+      const index = rows.findIndex(r => r[0] === uid && r[1] === town);
+      const row = [uid, town, day, distance, JSON.stringify(payload.moves)];
+      if (index < 0) sheet.appendRow(row);
+      else if (rows[index][2] !== day || rows[index][3] < distance)
+        sheet.getRange(index+1,1,1,row.length).setValues([row]);
+    });
+  }
+  return sheet.getDataRange().getValues().slice(1)
+    .filter(r => r[1] === town && r[2] === day && members.has(String(r[0])))
+    .sort((a,b) => b[3]-a[3])
+    .map(r => ({ id:String(r[0]), distance:Number(r[3]), moves:parseJsonArray_(r[4]) }));
+}
+
+// GENERATED Dribble Rush rules
+// Shared with Code.gs. Run node scripts/sync-rush.mjs after editing.
+// Metres, 60 fixed ticks per second. Replays contain only [tick, move] pairs.
+/** @param {string} day */
+function rushEngine_(day) {
+  let seed = Number(day.replace(/-/g, '')) + 319;
+  function random() {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  }
+  const lanes = [-1, 0, 1];
+  const width = 1.55;
+  /** @type {{row:number,z:number,lane:number,x:number,defender:boolean,slide:number,beaten:boolean}[]} */
+  const obstacles = [];
+  let row = 0, next = 13, safe = 0;
+  function generate() {
+    const level = Math.min(5, Math.floor(next / 85));
+    const options = lanes.filter(l => Math.abs(safe-l) <= 1 && l !== safe);
+    safe = options[Math.floor(random()*options.length)];
+    const blocked = lanes.filter(l => l !== safe);
+    if (random() < .5) blocked.reverse();
+    const double = row > 1 && random() < .28 + level*.12;
+    for (const lane of double ? blocked : [row === 0 ? 0 : blocked[0]]) {
+      const defender = level >= 2 && lane === blocked[0] && random() < .3 + .12*level;
+      obstacles.push({beaten:false, row, z:next, lane, x:lane*width, defender, slide:defender && level >= 3 ? safe-lane : 0});
+    }
+    // Adjacent safe gaps and a guaranteed reaction window even at top speed.
+    next += 10.5 - .34*level + random()*1.3;
+    row++;
+  }
+  const state = {
+    tick:0, distance:0, lane:0, x:0, dx:0, speed:5, steps:0, ballX:0, lead:.6,
+    level:0, clears:0, charge:3, boost:0, brake:0, cooldown:0, skill:0, tricks:0,
+    passed:-1, hit:'', obstacles
+  };
+  while (next < 60) generate();
+
+  // -1/1 steer, 2 burst, -2 pull back. Only one command per tick.
+  function step(move = 0) {
+    const s = state;
+    if (s.hit) return;
+    s.tick++;
+    if (move === 1 || move === -1) s.lane = Math.max(-1, Math.min(1, s.lane + move));
+    if (s.boost) s.boost--;
+    if (s.brake) s.brake--;
+    if (s.cooldown) s.cooldown--;
+    if (move === 2 && s.charge === 3 && !s.brake && !s.boost) {
+      s.boost = 52;
+      s.charge = 0;
+      s.skill = s.tricks++ % 4;
+    }
+    if (move === -2 && !s.cooldown && !s.boost) {
+      s.brake = 52;
+      s.cooldown = 240;
+    }
+    const delta = s.lane * width - s.x;
+    s.dx = Math.sign(delta)*Math.min(Math.abs(delta), .142);
+    s.x += s.dx;
+    s.level = Math.min(5, Math.floor(s.distance/85));
+    const pace = 5 + Math.min(6, s.distance/75);
+    s.speed = pace * (s.boost ? 1.31 : s.brake ? .48 : 1);
+    s.distance += s.speed/60;
+    s.steps += Math.min(4.9, s.speed/(1.24 + s.speed*.062))/60;
+    // A touch every three strides alternates the striking foot and lets the ball roll ahead.
+    const swing = Math.sin(Math.PI * ((s.steps/3)%1));
+    s.ballX = s.x + .17 * Math.cos(Math.PI*s.steps/3);
+    s.lead = .60 + swing*(s.boost ? 1.24 : s.brake ? .49 : 1.02);
+    while (next < s.distance+60) generate();
+    while (obstacles.length && obstacles[0].z < s.distance-6) obstacles.shift();
+    for (const o of obstacles) {
+      const gap = o.z - s.distance;
+      const slide = Math.max(0, Math.min(1,(gap-4.5)/5));
+      o.x = width*(o.lane + o.slide*slide*slide*(3-2*slide));
+      if (o.row <= s.passed) continue;
+      const radius = o.defender ? .6 : .47;
+      const body = Math.abs(gap) < .35 && Math.abs(s.x-o.x) < radius;
+      const ball = Math.abs(gap-s.lead) < .28 && Math.abs(s.ballX-o.x) < radius-.1;
+      if (!o.beaten && (body || ball)) {
+        if (!s.boost) {
+          s.hit = o.defender ? 'Tackled' : ball ? 'Ball hit a cone' : 'Clipped a cone';
+          break;
+        }
+        // A skill that reaches the obstacle protects the entire follow-through.
+        o.beaten = true;
+      }
+      if (gap < -.36) {
+        s.passed = o.row;
+        s.clears++;
+        s.charge = Math.min(3, s.charge+1);
+      }
+    }
+  }
+  return { state, step };
+}
+// END Dribble Rush rules

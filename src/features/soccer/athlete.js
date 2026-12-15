@@ -70,7 +70,7 @@ function form(parent,material,rings,folds=0) {
 
 const ink=mat(0x11182c), black=mat(0x101018), orange=mat(0xff5b09), ivory=mat(0xf8f7ef);
 const skin=mat(0xa75636,{roughness:.58}), shadowSkin=mat(0x633021);
-const shirt=(primary,shade)=>mat(0xffffff,{map:texture(1024,512,c=>{
+const shirt=(primary,shade,number=10)=>mat(0xffffff,{map:texture(1024,512,c=>{
   const dye=c.createLinearGradient(0,0,0,512);
   dye.addColorStop(0,primary || '#ff9420'); dye.addColorStop(.3,primary || '#ff6705'); dye.addColorStop(1,shade || '#ce3104');
   c.fillStyle=dye; c.fillRect(0,0,1024,512);
@@ -83,9 +83,9 @@ const shirt=(primary,shade)=>mat(0xffffff,{map:texture(1024,512,c=>{
   }
   c.fillStyle='#10172a'; c.fillRect(158,115,196,82);
   logo(c,256,156,156);
-  c.textAlign='center'; c.font='1000 133px Impact, Arial'; c.fillText('10',256,322);
+  c.textAlign='center'; c.font='1000 133px Impact, Arial'; c.fillText(String(number),256,322);
   c.font='bold 48px Arial'; c.fillText('GGI',768,118);
-  c.font='1000 268px Impact, Arial'; c.fillText('10',768,356);
+  c.font='1000 268px Impact, Arial'; c.fillText(String(number),768,356);
 })});
 const hair=mat(0x201513,{roughness:.94});
 function headModel(parent) {
@@ -119,9 +119,9 @@ function headModel(parent) {
   return head;
 }
 const lime=mat(0xd2f71f,{roughness:.36});
-function shoe(parent){
+function shoe(parent, cleats){
   const g=group(parent);
-  const upper=form(g,lime,[[-.071,.002],[-.057,.036,.03,.023],[-.015,.042,.042,.014],
+  const upper=form(g,cleats || lime,[[-.071,.002],[-.057,.036,.03,.023],[-.015,.042,.042,.014],
     [.024,.041,.044,.011],[.065,.042,.034,.004],[.105,.052,.027,.002],
     [.155,.051,.023], [.183,.039,.018,-.003],[.197,.015,.012,-.005],[.201,.001]]);
   upper.rotation.x=PI/2; upper.position.y=-.045;
@@ -137,8 +137,8 @@ function shoe(parent){
   return g;
 }
 
-function leg(parent,s) {
-  const thigh=group(parent),shin=group(parent), boot=shoe(parent);
+function leg(parent,s,cleats) {
+  const thigh=group(parent),shin=group(parent), boot=shoe(parent,cleats);
   form(thigh,skin,[[0,.081],[.22,.079,.084],[.29,.068,.071],[.37,.052,.057],[.42,.049],[.46,.009]]);
   form(thigh,ink,[[-.081,.044],[-.045,.097],[.01,.105,.115],[.075,.108,.12],[.16,.096,.106],
     [.19,.101,.103],[.224,.098,.103],[.236,.101,.107],[.241,.072,.082]],.045);
@@ -189,7 +189,7 @@ function bone(obj,a,b,length,direction) {
 }
 const bend=(a,b,pole,r1,r2)=>vec(...joint(a.toArray(),b.toArray(),pole,r1,r2));
 export function player(parent,uniform){
-  const kit=shirt(uniform?.color,uniform?.dark);
+  const kit=shirt(uniform?.color,uniform?.dark,uniform?.number);
   const sleeves=uniform ? mat(uniform.color) : orange;
   const trunk=group(parent);
   oval(trunk,ink,0,.005,0,.174,.126,.118);
@@ -201,7 +201,8 @@ export function player(parent,uniform){
   form(trunk,skin,[[.484,.061,.068],[.53,.054,.056,.008],[.597,.064,.06,.026]]);
   const head=headModel(trunk);
   head.position.set(0,.634,.056);
-  const sides=[-1,1].map(s=>({s,...leg(parent,s),...arm(parent,s,sleeves,!!uniform)}));
+  const cleats=uniform?.boots && mat(uniform.boots,{roughness:.36});
+  const sides=[-1,1].map(s=>({s,...leg(parent,s,cleats),...arm(parent,s,sleeves,!!uniform && !uniform.runner)}));
   return (p,t)=>{
     trunk.position.set(...p.hips);
     trunk.rotation.set(p.lean,p.twist,-p.tilt,'YXZ');

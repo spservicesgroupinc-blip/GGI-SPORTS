@@ -1,3 +1,4 @@
+import type { Race } from '../features/rush/run';
 import { MemberAvatar } from './ClubUI';
 import { useState, useEffect } from 'react';
 import { ChevronLeft, Users, Circle, Swords } from 'lucide-react';
@@ -15,6 +16,7 @@ export interface Member {
 }
 
 interface DirectMessagesProps {
+  onRace: (race:Race)=>void;
   onPlay: (id:string)=>void;
   actions: MessageActions;
   directMessages: DM[];
@@ -26,7 +28,7 @@ interface DirectMessagesProps {
   onFocusedChange?: (focused: boolean) => void;
 }
 
-export default function DirectMessages({ actions, directMessages, members, markDMsAsSeen, seenMessageIds, isLoading = false, onFocusedChange, onPlay }: DirectMessagesProps) {
+export default function DirectMessages({ actions, directMessages, members, markDMsAsSeen, seenMessageIds, isLoading = false, onFocusedChange, onPlay, onRace }: DirectMessagesProps) {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const currentUserId = gasAuth.getUserId();
@@ -91,7 +93,7 @@ export default function DirectMessages({ actions, directMessages, members, markD
           <button className="p-3 text-brand-text" aria-label="Open Penalty Wars" onClick={()=>onPlay(selectedId)}><Swords/></button>
         </header>
 
-        <Chat key={selectedId} recipient={selectedId} actions={actions} members={members}
+        <Chat onRace={onRace} key={selectedId} recipient={selectedId} actions={actions} members={members}
           isLoading={isLoading} messages={(threads.get(selectedId) ?? []).map(m => ({
             ...m, userId: m.fromUserId, fullName: m.fromUserId === currentUserId ? gasAuth.getFullName() : selectedUser.fullName,
           }))} />

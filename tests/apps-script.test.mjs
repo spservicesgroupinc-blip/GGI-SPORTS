@@ -82,7 +82,8 @@ test('first GET initializes a blank database and reports the mascot action', () 
   assert.equal(status.database, 'ready');
   assert.ok(status.features.includes('setPresetAvatar'));
   assert.ok(status.features.includes('avatarsSheet'));
-  assert.equal(Object.keys(tabs).length, 9);
+  assert.ok(status.features.includes('dribbleRush'));
+  assert.equal(Object.keys(tabs).length, 10);
   assert.equal(tabs.Users.rows[0].length, 7);
   assert.deepEqual(tabs.Avatars.rows[0], ['userId', 'avatarUrl', 'updatedAt']);
   assert.equal(tabs.Messages.rows[0][6], 'reactions');
@@ -279,3 +280,29 @@ test('private shootouts require a mutual conversation and reveal both plans only
   assert.deepEqual(feed(b),[]);
 });
 
+
+test('Rush recomputes distances and limits the daily board to current town members',()=>{
+  const {post,tabs}=backend();
+  const town='Fort Wayne';
+  const day=new Date().toISOString().slice(0,10);
+  const join=(email,town)=>post({action:'register',email,town,password:'fixture'}).data;
+  const a=join('Runner A',town), b=join('Runner B',town), away=join('Away','Away');
+  const payload={action:'rushSubmit',town,token:a.token,day,moves:[],distance:99999};
+  const score=post(payload);
+  assert.equal(score.success,true,score.error);
+  assert.ok(score.data[0].distance>=11&&score.data[0].distance<=13);
+  assert.equal(post({...payload,token:away.token}).success,false);
+  assert.equal(post({...payload,action:'rushBoard',token:away.token}).success,false);
+  assert.equal(post({...payload,day:'2025-01-01'}).success,false);
+  for(const moves of [[[1,1],[1,1]],[[2,42]],[[35000,1]],'x']){
+    assert.equal(post({...payload,moves}).success,false);
+  }
+  const improved=post({...payload,moves:[[1,1]]});
+  assert.equal(improved.success,true,improved.error);
+  assert.ok(improved.data[0].distance>score.data[0].distance);
+  post(payload);
+  assert.equal(tabs.DribbleRush.rows.length,2);
+  assert.equal(post({...payload,action:'rushBoard',token:b.token}).data[0].distance,improved.data[0].distance);
+  assert.equal(post({action:'deleteAccount',token:a.token}).success,true);
+  assert.equal(tabs.DribbleRush.rows.length,1);
+});

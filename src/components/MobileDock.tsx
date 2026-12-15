@@ -21,6 +21,7 @@ export const destinations = [
 export type Destination = typeof destinations[number]['view'];
 type Props = {
   current: Destination;
+  openGame:(game:'rush'|'wars')=>void;
   badges: Partial<Record<Destination | 'chat' | 'dms', number>>;
   navigate: (tab: Destination, thread?: 'chat' | 'dms') => void;
 };
@@ -29,7 +30,7 @@ function Count({ value = 0 }: { value?: number }) {
   return value > 0 ? <span className="dock-count">{value > 99 ? '99+' : value}</span> : null;
 }
 
-export default function MobileDock({ current, badges, navigate }: Props) {
+export default function MobileDock({ current, badges, navigate, openGame }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const launch = useRef<HTMLButtonElement>(null);
   const start = useRef<number | null>(null);
@@ -121,13 +122,16 @@ export default function MobileDock({ current, badges, navigate }: Props) {
               <ArrowUpRight/>
               <span>Soccer<br/><em>Training</em></span>
             </button>
-            <button type="button" className="sheet-poster" onClick={() => choose('penalty')}>
+            <button type="button" className="sheet-poster" onClick={() => {dialog.current?.close();openGame('wars');}}>
               <img src="/penalty/cover.webp" alt=""/>
               <ArrowUpRight/>
               <Count value={badges.penalty}/>
               <span>Penalty<br/><em>Wars</em></span>
             </button>
           </div>
+          <button className="sheet-rush" onClick={()=>{dialog.current?.close();openGame('rush');}}>
+            Dribble Rush <ArrowUpRight/>
+          </button>
           <div className="sheet-links">
             {shortcuts.map(({ view, label, icon: Icon }) =>
               <button type="button" key={view}

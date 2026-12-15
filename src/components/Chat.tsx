@@ -6,7 +6,10 @@ import MessageComposer, { cheers } from './MessageComposer';
 import type { MessageActions, Reaction, TownMessage } from './useOutbox';
 import './messages.css';
 
+import type { Race } from '../features/rush/run';
+
 interface ChatProps {
+  onRace?: (race:Race)=>void;
   members: { id: string; fullName: string; avatarUrl?: string }[];
   messages: TownMessage[];
   isLoading: boolean;
@@ -56,7 +59,7 @@ function usePhoneViewport() {
   }, []);
 }
 
-export default function Chat({ members, messages, isLoading, actions, recipient }: ChatProps) {
+export default function Chat({ members, messages, isLoading, actions, recipient, onRace }: ChatProps) {
   const userId = gasAuth.getUserId() || '';
   const town = gasAuth.getActiveTown();
   const [choice, setChoice] = useState('');
@@ -137,6 +140,7 @@ export default function Chat({ members, messages, isLoading, actions, recipient 
               const elapsed = prev ? time - Date.parse(prev.timestamp) : Infinity;
               const start = !prev || prev.userId !== msg.userId || elapsed > 120000;
               const end = !next || next.userId !== msg.userId || Date.parse(next.timestamp) - time > 120000;
+              const race = !mine && recipient && onRace && /^⚽ Dribble Rush · (\d{4}-\d{2}-\d{2}) · Beat my (\d{1,6}) m!$/.exec(msg.text);
               const sticker = cheers.find(c => c.text === msg.text);
               const large = emojiOnly.test(msg.text);
               const counts = new Map<string, number>();
@@ -158,6 +162,9 @@ export default function Chat({ members, messages, isLoading, actions, recipient 
                         <span>{msg.text.slice(3)}</span></> : msg.text}
                       {(sticker || large) && <i className="cheer-stars" aria-hidden="true">✦</i>}
                     </button>
+                    {race && onRace && <button className="race-invite" onClick={()=>onRace({
+                      id:msg.userId,name,day:race[1],distance:Number(race[2]),moves:[]
+                    })}>Open Dribble Rush →</button>}
                     {counts.size > 0 && (
                       <button className="reaction-count" type="button" onClick={() => setChoice(msg.id)} aria-label="View reactions">
                         {Array.from(counts, ([emoji, count]) => <span key={emoji}>{emoji}{count > 1 && count}</span>)}
