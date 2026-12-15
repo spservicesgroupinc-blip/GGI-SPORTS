@@ -1,5 +1,5 @@
 .pw{background:#071326;color:#fff;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;--fire:#ff8026}
-.pw header,.pw-row,.pw-score,.pw-link,.pw-primary,.pw-kits,.pw-replays{display:flex;align-items:center;gap:10px}
+.pw header,.pw-row,.pw-score,.pw-link,.pw-primary,.pw-kits{display:flex;align-items:center;gap:10px}
 .pw header{flex:none;padding:max(env(safe-area-inset-top),6px) 10px 5px;border-bottom:1px solid #ffffff17}
 .pw header .ggi-logo{width:49px}
 .pw header b,.pw h1,.pw h2,.pw-score b,.pw-verdict,.pw-call{font:400 21px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em}
@@ -44,11 +44,52 @@
 .pw-flick{position:absolute;top:66%;left:50%;transform:translateX(-50%);pointer-events:none}
 .pw-flick i{display:block;transform:rotate(45deg);border:solid white;border-width:3px 0 0 3px;width:15px;height:15px;margin-bottom:-5px}
 .pw-instruction{text-align:center;padding:0 12px;min-height:24px}
-.pw-replays{justify-content:center;flex-wrap:wrap;gap:4px;padding:0 8px}
-.pw-replays button{width:40px;height:40px;border-radius:12px;font-size:12px;background:#304368;font-weight:800}
-.pw-replays .won{background:#075850;color:#9bffdf}
-.pw-replays .lost{background:#632c41;color:#ffbbca}
 .pw-end{text-align:center}
 .pw-end .pw-cover{border-radius:20px}
 .pw-end h1{font-size:36px}
 
+.pw fieldset{min-width:0;border:0;padding:0;margin:0}
+.pw .pw-secondary,.pw .pw-resume{background:#152947;color:#fff;border:1px solid #345070}
+.pw-secondary{margin-top:10px}
+.pw .pw-resume{margin-bottom:10px;color:#ffb362}
+.pw .pw-notice{color:#9bffdf}
+.pw-style,.pw-awards,.pw-dive,.pw-card>div,.pw-pass{display:flex;align-items:center;gap:6px}
+.pw-style{background:#10213b;border-radius:14px;padding:5px}
+.pw-style strong{font-size:12px;flex:1;margin-left:6px}
+.pw-style button{font-size:13px;font-weight:800;padding:0 10px;min-height:44px;border-radius:10px;color:#bdcde2}
+.pw-style button[aria-pressed=true]{background:#36516e;color:#fff}
+.pw-confirm{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#030a17ce;padding:22px}
+.pw-confirm>div{background:#13213a;padding:18px;border:1px solid #34435d;border-radius:22px;width:min(100%,350px)}
+.pw-confirm h2{margin-top:0}
+.pw-pass{padding:12vh 20px;flex-direction:column;text-align:center;gap:18px}
+.pw-pass>svg{color:#ff9828}
+.pw-pass .pw-kits{width:100%}
+.pw-awards{justify-content:center;color:#ffcb66;font-size:14px;margin:0 auto 14px;font-weight:800}
+.pw-card{padding:0 12px;overflow-x:auto;max-width:100%;scrollbar-width:thin}
+.pw-card>div{justify-content:safe center;gap:2px}
+.pw-card small{width:40px;flex:none;font-weight:800;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#a2bad9}
+.pw-card button{flex:none;width:44px;height:40px;font-size:12px;font-weight:800;color:#9db3d1;display:grid;place-items:center;position:relative;isolation:isolate}
+.pw-card button:before{content:'';position:absolute;inset:4px 6px;background:#122542;border:1px solid #274369;border-radius:10px;z-index:-1}
+.pw-card .won:before{background:#10534a;border-color:#298b74}
+.pw-card .lost:before{background:#532a3b;border-color:#7d394b}
+.pw-card .set:before{background:#263e61;border-color:#548aca}
+.pw-card .won{color:#92ffda}.pw-card .lost{color:#ffbfc6}.pw-card .set{color:white}
+.pw-ready,.pw-dive{position:absolute;top:57%;left:50%;transform:translateX(-50%);border-radius:30px;white-space:nowrap;font-weight:800;font-size:14px}
+.pw-ready{background:#ff932d;color:#0e1826;padding:15px 24px;box-shadow:0 6px 22px #03122375}
+.pw-dive{width:94%;top:auto;bottom:4%;gap:5px}
+.pw-dive button{min-height:46px;border-radius:13px;background:#071326df;border:1px solid #ffffffa6;flex:1}
+.pw-dive .locked{background:#ffa13f;color:#071326}
+.pw-row .club-avatar{width:34px;height:34px}
+.pw-cover h1{text-align:left}
+.pw-verdict{pointer-events:none}
+@media(max-height:740px){
+  .pw-field{width:min(100%,47dvh)}
+  .pw .pw-instruction{margin:7px 0;font-size:12px}
+  .pw-score{padding-top:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .pw-verdict,.pw-awards{animation:pw-arrive .23s cubic-bezier(.2,.8,.3,1.4)}
+ .pw-flick{animation:pw-point 1.8s ease-in-out infinite}
+}
+@keyframes pw-arrive{from{scale:.74;opacity:.2}to{scale:1;opacity:1}}
+@keyframes pw-point{50%{translate:0 -8px;opacity:.55}}

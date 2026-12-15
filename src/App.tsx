@@ -596,7 +596,7 @@ export default function App() {
         {staleBanner}
         {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
         {view === 'penalty' ? (
-          <Suspense fallback={<div className="skeleton h-full" />}>
+          <Suspense fallback={<div className="pw-loading" role="status">Loading Penalty Wars…</div>}>
             <PenaltyWars key={activeTown} peer={peer} messages={directMessages} games={games} members={members}
               update={data=>{revision.current++;setGames(data);}} back={()=>setView('dashboard')}/>
           </Suspense>

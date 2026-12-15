@@ -508,3 +508,4 @@
 .pw-entry .club-display{transform:skew(-7deg);font-size:clamp(22px,6.4vw,32px)}
 .pw-entry strong{display:flex;gap:4px;align-items:center;font-size:12px;background:#ff812c;color:#081728;border-radius:25px;padding:9px 12px}
 
+.pw-loading{display:grid;place-items:center;flex:1;background:linear-gradient(#06132770,#061327da),url(/penalty/cover.webp) center/cover;color:white;font:26px Anton,Impact,sans-serif;text-transform:uppercase}

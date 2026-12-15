@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { clamp, flightTime, goal, type Turn, type Shot } from './rules';
+import { clamp, flightTime, goal, reactToShot, type Turn, type Shot } from './rules';
 import { stadium } from './stadium';
 
 type Point = [number,number];
 type Props = {
   turn: Turn|null; shooting:boolean; kit:number; replay:boolean; watch:boolean; planning:boolean;
-  onPick:(choice:Shot|number)=>void; onImpact:()=>void; onDone:()=>void;
+  local:boolean; reflex:boolean; onPick:(choice:Shot|number)=>void; onImpact:(move:Turn)=>void; onDone:(move:Turn)=>void;
 };
 const columns = ['Left','Center','Right'];
 const column=(x:number)=>Math.floor(clamp((x-.066)/.868,0,.999)*3);
 
 export default function Field(props:Props) {
-  const {turn,shooting,kit,replay,watch,planning,onPick}=props;
+  const {turn,shooting,kit,replay,watch,planning,onPick,reflex}=props;
   const canvas=useRef<HTMLCanvasElement>(null);
   const callbacks=useRef(props);
   callbacks.current=props;
@@ -19,20 +19,24 @@ export default function Field(props:Props) {
   const [aim,setAim]=useState<Point|null>(null);
   const [landed,setLanded]=useState(false);
   const [fallback,setFallback]=useState(false);
+  const [locked,setLocked]=useState<number|null>(null);
+  const reaction=useRef<{turn:Turn;time:number}|null>(null);
   const scene=useRef<ReturnType<typeof stadium>|null>(null);
 
   useEffect(()=>{
     const node=canvas.current!;
     const lost=()=>setFallback(true);
     node.addEventListener('webglcontextlost',lost);
-    scene.current=stadium(node,fallback);
+    try { scene.current=stadium(node,fallback); }
+    catch { if (!fallback) setFallback(true); return; }
     return ()=>{node.removeEventListener('webglcontextlost',lost);scene.current?.dispose();};
   },[fallback]);
 
   useEffect(()=>{
     const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame=0, last=0, elapsed=0, impact=false;
-    setLanded(false);
+    setLanded(false);setLocked(null);
+    reaction.current=turn && reflex && !replay && turn.dive===-2 ? {turn,time:0} : null;
     const contact=flightTime(turn?.shot??null);
     function tick(now:number) {
       const dt=last ? Math.min(80,now-last) : 0;
@@ -41,26 +45,38 @@ export default function Field(props:Props) {
       if (document.hidden) {frame=requestAnimationFrame(tick);return;}
       elapsed+=dt*.001*(replay ? .5 : 1);
       const t=reduce && turn ? elapsed<.25 ? 0 : contact : elapsed;
-      scene.current?.draw(turn,Math.min(t,contact+.55),reduce?0:now*.001,kit);
+      if (reaction.current) reaction.current.time=t;
+      const move=reaction.current?.turn??turn;
+      scene.current?.draw(move,Math.min(t,contact+.55),reduce?0:now*.001,kit,planning&&shooting);
       if(turn && elapsed >= (reduce ? .25 : contact) && !impact) {
-        impact=true; setLanded(true); callbacks.current.onImpact();
+        impact=true; setLanded(true); callbacks.current.onImpact(move!);
       }
       if (turn && elapsed >= (reduce ? 1 : contact+.78)) {
-        callbacks.current.onDone();return;
+        callbacks.current.onDone(move!);return;
       }
       if(!reduce || turn) frame=requestAnimationFrame(tick);
     }
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
-  },[turn,kit,replay,fallback]);
+  },[turn,kit,replay,fallback,reflex,planning,shooting]);
 
   const idle = !turn && !watch;
+  const ready=idle&&reflex&&!shooting;
+  const diving=reflex&&!replay&&turn?.dive===-2&&!landed;
+  function dive(lane:number) {
+    const live=reaction.current;
+    if(!live || live.turn.dive!==-2) return;
+    live.turn=reactToShot(live.turn,lane,live.time);
+    setLocked(live.turn.dive);
+  }
   const point = (e:PointerEvent<HTMLDivElement>):Point=>{
     const rect=e.currentTarget.getBoundingClientRect();
     return [(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height];
   };
   function down(e:PointerEvent<HTMLDivElement>) {
-    if(!idle || !e.isPrimary || e.button!==0) return;
+    if(!e.isPrimary || e.button!==0) return;
+    if(diving){dive(column(point(e)[0]));return;}
+    if(!idle || ready) return;
     const [x,y]=point(e);
     if(y<.16) return;
     start.current={x,y,t:e.timeStamp,id:e.pointerId,bow:0};
@@ -91,7 +107,7 @@ export default function Field(props:Props) {
   return <div className="pw-field" onPointerDown={down} onPointerMove={move} onPointerUp={up}
     onPointerCancel={()=>{start.current=null;setAim(null);}}>
     <canvas key={Number(fallback)} ref={canvas} aria-hidden="true"/>
-    {idle && <>
+    {idle && !ready && <>
       <div className={'pw-targets '+(shooting?'':'is-keeper')}>
         {Array.from({length:shooting?6:3},(_,i)=>
           <button key={i} className={active===i?'selected':''}
@@ -106,11 +122,14 @@ export default function Field(props:Props) {
       </svg>}
       {shooting && !aim && <div className="pw-flick" aria-hidden="true"><i/><i/></div>}
     </>}
+    {ready&&<button className="pw-ready" onClick={()=>onPick(-2)}>Ready to save</button>}
+    {diving&&<div className="pw-dive">{columns.map((label,i)=><button key={label} className={locked===i?'locked':''}
+      aria-label={'Dive '+label.toLowerCase()} onClick={()=>dive(i)}>{label}</button>)}</div>}
     <div className="pw-call" role="status">
-      {replay?'Slow motion':idle ? shooting?'Your kick':'Your save':watch ? shooting?'Your kick':'Their kick':null}
+      {replay?'Slow motion':diving?locked===-2?'Too late':locked===null?'Dive!':columns[locked]:idle ? shooting?'Your kick':'Your save':watch ? props.local ? shooting?'Player 1 kicks':'Player 2 kicks':shooting?'Your kick':'Their kick':null}
     </div>
-    {turn && landed && <div className="pw-verdict">
-      {planning ? shooting?'Shot set':'Dive set':goal(turn)?'Goal!':'Saved!'}
+    {turn && landed && <div role="status" className="pw-verdict">
+      {planning ? shooting?'Shot set':'Dive set':goal(reaction.current?.turn??turn)?'Goal!':'Saved!'}
     </div>}
   </div>;
 }

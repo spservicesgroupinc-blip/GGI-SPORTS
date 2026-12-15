@@ -6,7 +6,7 @@ export type Game = {
   id: string; peer: string; time: number; status: 'sent' | 'received' | 'finished';
   mine?: Plan; theirs?: Plan; score?: [number, number];
 };
-export type Turn = { shooting: boolean; shot: Shot | null; dive: number; kit: number };
+export type Turn = { shooting: boolean; shot: Shot | null; dive: number; kit: number; reactionAt?: number };
 export type RecordBook = { games: number; wins: number; goals: number; saves: number; perfect: boolean; seen: string[] };
 export const kits = [
   { name: 'Blaze', color: '#ff6d19', dark: '#c53900' },
@@ -22,6 +22,18 @@ export const trophies = (b: RecordBook) => [
   { title: 'Cup winner', hint: 'Win 3 matches', earned: b.wins >= 3 },
 ];
 export const plan = (kit: number): Plan => ({ kit, shots: [], dives: [] });
+export function picks(history: Turn[], kit: number): Plan {
+  const moves = plan(kit);
+  for (const move of history) {
+    if (move.shooting && move.shot) moves.shots.push(move.shot);
+    else if (!move.shooting) moves.dives.push(move.dive);
+  }
+  return moves;
+}
+export function reactToShot(turn: Turn, lane: number, elapsed: number): Turn {
+  if (!turn.shot || turn.dive !== -2 || elapsed > flightTime(turn.shot) * .8) return turn;
+  return { ...turn, dive: lane, reactionAt: elapsed };
+}
 export const goal = (turn: Turn) => !!turn.shot && turn.dive !== turn.shot[0] % 3;
 export const turns = (mine: Plan, theirs: Plan): Turn[] => mine.shots.flatMap((shot, i) => [
   { shooting: true, shot, dive: theirs.dives[i], kit: theirs.kit },
@@ -56,7 +68,7 @@ export function predict(history: Turn[]): number {
 export function cpuShot(): Shot {
   return [Math.floor(Math.random()*6),Math.floor(Math.random()*5),randomLane()];
 }
-export const flightTime = (shot: Shot | null) => .8 - (shot?.[2] ?? 1)*.105;
+export const flightTime = (shot: Shot | null) => .95 - (shot?.[2] ?? 1)*.12;
 export const clamp = (x: number, min=0, max=1) => Math.min(max,Math.max(min,x));
 
 export function ballAt(shot: Shot, saved: boolean, time: number) {

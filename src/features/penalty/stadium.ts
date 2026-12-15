@@ -17,7 +17,8 @@ function movement(turn: Turn | null, time: number, clock: number) {
   const side = turn && turn.dive >= 0 ? turn.dive-1 : 0;
   const active = !!turn && turn.dive >= 0;
   const high = (turn?.shot?.[0] ?? 0) < 3;
-  const leap = active ? clamp((t-.18)/.8) : 0;
+  const launch = Math.max(.18, (turn?.reactionAt ?? 0)/flightTime(turn?.shot ?? null));
+  const leap = active ? clamp((t-launch)/(.99-launch)) : 0;
   const reach = leap*leap*(3-2*leap);
   const fall = clamp((t-1)*1.51);
   const wave = 1-reach;
@@ -45,7 +46,7 @@ function disposeTree(obj:T.Object3D) {
   });
 }
 
-export type Draw = (turn: Turn|null, time:number, clock:number, kit:number) => void;
+export type Draw = (turn: Turn|null, time:number, clock:number, kit:number, emptyNet:boolean) => void;
 export function stadium(canvas: HTMLCanvasElement, fallback=false) {
   if (fallback) return canvasStadium(canvas);
   const gl = canvas.getContext('webgl2', { antialias:true,alpha:true });
@@ -124,15 +125,17 @@ export function stadium(canvas: HTMLCanvasElement, fallback=false) {
       }
     }
   }
-  const goalie=group(scene);
-  let uniform=-1;
-  let animate:ReturnType<typeof player>;
-  const draw: Draw = (turn,time,clock,kit)=>{
-    if (uniform!==kit) {
-      if (uniform!==-1) { disposeTree(goalie); goalie.clear(); }
-      uniform=kit;
-      animate=player(goalie,kits[kit]);
+  // Reuse rigs through the whole shootout, including slow-motion replays.
+  const rigs = new Map<number,{goalie:T.Group;animate:ReturnType<typeof player>}>();
+  const draw: Draw = (turn,time,clock,kit,emptyNet)=>{
+    let rig=rigs.get(kit);
+    if (!rig) {
+      const goalie=group(scene);
+      rig={goalie,animate:player(goalie,kits[kit])};
+      rigs.set(kit,rig);
     }
+    rigs.forEach(item=>{item.goalie.visible=!emptyNet&&item===rig;});
+    const {goalie,animate}=rig;
     const {x,y,angle,reach,side,wave,high}=movement(turn,time,clock);
     goalie.position.set(x,y,.27);
     goalie.rotation.z=angle;
@@ -140,7 +143,7 @@ export function stadium(canvas: HTMLCanvasElement, fallback=false) {
       .22+.115*reach]);
     const ankles=[-1,1].map(s=>[s*(.34*wave+.125*reach),(.08-y)*wave-(.747+.048*s)*reach,-.07-.21*reach]);
     animate({hips:[0,0,0],tilt:0,lean:.22*wave+.04,twist:0,ankles,hands:arms,yaw:[-.24,.24],pitch:[0,0]},clock);
-    feet(x,.27,Math.max(0,y-.71));
+    feet(x,.27,emptyNet?1e6:Math.max(0,y-.71));
     const shot=turn?.shot;
     const saved=!!turn && !goal(turn);
     const {x:bx,y:by,z:bz}=shot ? ballAt(shot,saved,time) : {x:0,y:.126,z:10.6};
@@ -166,7 +169,7 @@ export function stadium(canvas: HTMLCanvasElement, fallback=false) {
 function canvasStadium(canvas: HTMLCanvasElement) {
   const c=canvas.getContext('2d')!;
   canvas.width=720; canvas.height=900;
-  const draw: Draw=(turn,t,clock,kit)=>{
+  const draw: Draw=(turn,t,clock,kit,emptyNet)=>{
     c.clearRect(0,0,720,900);
     c.strokeStyle='rgba(255,255,255,.45)'; c.lineWidth=1;
     c.beginPath();
@@ -174,7 +177,8 @@ function canvasStadium(canvas: HTMLCanvasElement) {
     for(let y=220;y<=428;y+=13){c.moveTo(47,y); c.lineTo(673,y);}
     c.stroke(); c.strokeStyle='white'; c.lineWidth=8; c.strokeRect(47,220,626,208);
     const m=movement(turn,t,clock);
-    c.save(); c.translate(360+m.x*86,428-m.y*86); c.rotate(m.angle);
+    c.save(); if(emptyNet)c.globalAlpha=0;
+    c.translate(360+m.x*86,428-m.y*86); c.rotate(m.angle);
     c.lineCap='round';
     for(const side of [-1,1]){
       c.beginPath(); c.moveTo(side*9,0); c.lineTo(side*25,55); c.lineWidth=15;c.strokeStyle='#122542';c.stroke();
