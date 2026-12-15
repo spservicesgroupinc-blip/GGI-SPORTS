@@ -30,7 +30,7 @@ export default function ParentInterest() {
       <div>
         <p className="club-label">For parents &amp; guardians</p>
         <h2 id="interest-title" className="club-display">Keep me<br/>in the loop.</h2>
-        <p>Want dates, locations and signup details for the next two Saturdays of soccer? Leave your email so GGI can follow up.</p>
+        <p>Have a kid who wants to play or a teen who wants to coach? Leave your email so GGI can follow up with festival dates, locations and signup details.</p>
         <p>No account needed. Festival registration is separate.</p>
       </div>
       {state === 'saved' ? (

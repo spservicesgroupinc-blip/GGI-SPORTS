@@ -14,7 +14,7 @@
 }
 :root .landing .club-mark {color:#101c31}
 .landing-header .ggi-logo {width:clamp(78px,7vw,100px)}
-.landing-header nav {display:none}
+.landing-header nav,.landing-header .landing-toggle {display:none}
 .landing-header a {font-size:15px}
 .landing-hero,.landing-leaders,.landing-end {position:relative; background:var(--pitch);color:var(--paper)}
 .landing-photo,.landing-leaders img {width:100%;display:block;object-fit:cover}
@@ -52,6 +52,24 @@
 .landing-section h2 {text-wrap:balance}
 .landing-section {padding:clamp(48px,6vw,92px) var(--gutter)}
 .landing h2 {font-size:clamp(38px,8.95vw,76px)}
+.family-weekends,.landing-app {display:grid;gap:34px;align-items:center;padding-bottom:0}
+.family-weekends::after,.landing-app::after {content:"";grid-column:1/-1;border-bottom:1px solid #17151040}
+.family-weekends h2 span {position:relative;white-space:nowrap}
+.family-weekends h2 span::after {
+  content:"";position:absolute;bottom:0;left:-5%;width:110%;height:.13em;
+  background:var(--accent);transform:rotate(-4deg);clip-path:polygon(0 22%,72% 0,100% 25%,90% 54%,100% 73%,5% 100%);
+}
+.family-weekends p:not(.club-label),.landing-app p:not(.club-label) {max-width:54ch;margin-top:18px}
+.saturday-count {display:grid;gap:24px}
+.saturday-count > div {display:grid;grid-template-columns:1fr auto;align-items:baseline;row-gap:12px}
+.saturday-count dt {font-size:clamp(14px,1.3vw,18px);font-weight:800}
+.saturday-count dd {font-size:clamp(14px,1.25vw,17px);font-weight:700}
+.saturday-count dd[aria-hidden] {grid-column:1/-1;display:grid;grid-template-columns:repeat(10,1fr);gap:1.1%}
+.saturday-count svg {width:100%;height:auto;stroke-width:1.8}
+.saturday-count .extra-day {opacity:.55}
+.saturday-count .open-day {opacity:.22}
+.saturday-count .lucide-trophy {padding:13%;background:var(--accent);border-radius:15%;transform:rotate(-6deg);stroke-width:2.3}
+.saturday-count .lucide-trophy + .lucide-trophy {transform:rotate(5deg)}
 .season-stages {display:grid;gap:34px;margin-top:clamp(26px,3vw,50px)}
 .season-stages li div {position:relative;overflow:hidden;border-radius:16px;aspect-ratio:1.85}
 .season-stages img {height:100%;width:100%;object-fit:cover}
@@ -62,8 +80,24 @@
 .season-stages h3 {margin:20px 0 8px;font-size:clamp(26px,2.5vw,40px)}
 .landing-leaders img {height:58vw;object-position:80%;mask-image:linear-gradient(black 64%,transparent)}
 .landing-leaders div {position:relative;padding:0 var(--gutter) 44px;margin-top:-4vw}
-.landing-leaders h2 {font-size:clamp(34px,10.6vw,68px)}
+.landing-leaders h2 {font-size:min(9.6vw,68px)}
 .landing-leaders button,.landing-member strong {color:var(--accent)}
+.landing-app ul {max-width:50ch;margin:22px 0;display:grid;gap:14px}
+.landing-app li {padding-left:22px;position:relative}
+.landing-app li::before {content:"";position:absolute;left:3px;top:.46em;width:6px;height:.8em;background:var(--accent);transform:skewX(-16deg)}
+.landing-app .club-action {min-height:50px;gap:24px;padding:12px 22px}
+.landing-app figure {width:min(100%,520px);justify-self:center;text-align:center}
+.app-phones {position:relative;isolation:isolate;display:flex;justify-content:center;align-items:center;aspect-ratio:1/1.08}
+.app-phones::before {
+  content:"";position:absolute;inset:8% 0;z-index:-1;background:var(--accent);
+  clip-path:polygon(1% 13%,95% 0,90% 6%,100% 5%,96% 48%,98% 46%,98% 86%,7% 100%,11% 96%,0 98%,3% 54%,1% 56%);
+}
+.app-phones img {
+  width:45%;height:auto;background:var(--pitch);border:clamp(4px,.5vw,7px) solid var(--pitch);
+  border-radius:13% / 6%;box-shadow:0 10px 18px #17151038;transform:rotate(-6deg) translateY(-3%);
+}
+.app-phones img + img {transform:rotate(5deg) translateY(3%);margin-left:-4%}
+.landing-app figcaption {margin-top:16px;font-size:13px;font-weight:700}
 .landing-faq {display:grid;gap:26px}
 .landing-faq details {border-top:1px solid #17151040}
 .landing-faq details:last-child {border-bottom:1px solid #17151040}
@@ -86,6 +120,14 @@
 .landing-end .landing-dedication {font-size:12px;color:#d2cbbb;font-style:italic;margin:8px auto}
 .landing-end .footer-mark {color:white}
 @media(max-width:759px) {
+  .landing-header {flex-wrap:wrap}
+  .landing-header a {margin-left:auto}
+  .landing-header .landing-toggle {display:inline-flex;width:44px;margin:0 -8px 0 12px}
+  .landing-toggle[aria-expanded=true] + nav {display:grid;width:100%;padding-top:10px}
+  .landing-header nav button {justify-content:space-between;min-height:48px;border-top:1px solid #17151040}
+  .landing-header nav button::after {content:"↓"}
+  .landing-header nav button:last-child {color:var(--color-brand-800)}
+  .family-weekends h2,.landing-app h2 {font-size:9.5vw}
   .landing-copy .landing-signup {width:100%}
   .landing-actions {gap:4px;justify-content:center}
   .landing-strip {padding:16px 4%;font-size:clamp(13px,3.8vw,20px)}
@@ -96,8 +138,9 @@
 @media(min-width:760px) {
   .parent-interest {grid-template-columns:1fr 1fr;gap:6vw}
   .landing-header {padding-block:17px}
-  .landing-header nav {display:flex;gap:clamp(20px,3vw,52px);font-size:15px}
-  .landing-header a {border:1.5px solid;border-radius:40px;padding-inline:20px}
+  .landing-header nav {display:flex;gap:clamp(14px,2.2vw,44px);font-size:clamp(13px,1.4vw,15px)}
+  .landing-header a {order:1;border:1.5px solid;border-radius:40px;padding-inline:20px}
+  .landing-header nav button:last-child {display:none}
   .landing-hero,.landing-leaders {isolation:isolate}
   .landing-photo,.landing-leaders img {position:absolute;top:0;right:0;width:60%;height:100%;z-index:-1;object-position:55% center;mask-image:none}
   .landing-hero::before,.landing-leaders::before {
@@ -110,11 +153,14 @@
   .landing-copy p:not(.club-label),.landing-leaders p:not(.club-label) {max-width:min(33vw,448px);margin:24px 0 30px}
   .landing .club-label {font-size:14px}
   .landing h2 {font-size:clamp(44px,5vw,78px)}
+  .family-weekends,.landing-app {grid-template-columns:1fr 1fr;gap:clamp(44px,5vw,78px) min(6vw,92px)}
+  .family-weekends h2,.landing-app h2 {font-size:min(4.65vw,72px)}
+  .landing-app figure {grid-row:1;grid-column:1}
   .season-stages {grid-template-columns:repeat(3,1fr);gap:2.2vw}
   .season-stages li div {aspect-ratio:1.43}
   .landing-leaders img {width:65%;object-position:76% center}
   .landing-leaders::before {clip-path:none;background:linear-gradient(90deg,#131313 36%,transparent 79%)}
-  .landing-leaders h2 {font-size:min(4.7vw,76px)}
+  .landing-leaders h2 {font-size:min(4.7vw,72px)}
   .landing-leaders p:not(.club-label) {max-width:min(41vw,530px);margin:18px 0}
   .landing-faq {grid-template-columns:2fr 3fr}
   .landing-faq summary {font-size:clamp(17px,1.4vw,22px);padding:22px 0}
