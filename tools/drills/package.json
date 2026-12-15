@@ -1,0 +1,1 @@
+{"name":"ggi-drill-renderer","private":true,"type":"module","dependencies":{"@ffmpeg-installer/ffmpeg":"1.1.0","esbuild":"0.25.11","playwright-core":"1.56.1","three":"0.180.0"}}

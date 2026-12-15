@@ -57,7 +57,8 @@ const sides = [-1, 1] as const;
 const foot = (s: number) => s > 0 ? 1 : 0;
 function balance(p: Pose, swing = 0) {
   for (const s of sides) {
-    p.hands[foot(s)] = add(p.hips, [s*(.39 + Math.abs(swing)*.14), .025 + Math.abs(swing)*.12, .22 - swing*s*.36]);
+    p.hands[foot(s)] = add(p.hips, [s*(.354 + Math.abs(swing)*.16),
+      .04 + Math.abs(swing)*.16 - swing*s*.095, .21 - swing*s*.35]);
   }
 }
 
@@ -86,7 +87,8 @@ function taps(p: Pose, t: number) {
       (onTop ? .164 : .102)*touch];
     p.yaw[i] = s*(.11 + wide*.47);
   }
-  balance(p, shift*.35);
+  p.twist = .115 * sin(t*PI/step);
+  balance(p, shift*.51);
 }
 
 function passing(p: Pose, time: number, quick: boolean) {
@@ -107,7 +109,7 @@ function passing(p: Pose, time: number, quick: boolean) {
   p.hit = pulse((u-outgoing)/.052);
   p.cue = quick ? (s > 0 ? 'Meet it · left foot' : 'Meet it · right foot')
     : u < .28 ? 'Pass to the wall' : u < .56 ? 'Cushion the return' : u < .81 ? 'Set the ball' : 'Plant beside it';
-  const weight = quick ? cos(PI*u) : 1;
+  const weight = quick ? s*cos(PI*u) : 1;
   p.hips = [-.067*weight, .824 + (quick ? .027*sin(PI*u)**2 : 0), .026];
   p.lean = .17;
   p.twist = -.12 * weight;
@@ -119,14 +121,14 @@ function passing(p: Pose, time: number, quick: boolean) {
     const d = quick ? (s === side ? u : u-1) : (u > .71 ? u-1 : u);
     const swing = quick ? d : d*3.5;
     const lift = pulse(swing/.47);
-    const kick = .28*lift + .25*pulse((swing-.19)/.25) - .37*pulse((swing+.25)/.24);
+    const kick = .128*lift + .34*pulse((swing-.19)/.25) - .34*pulse((swing+.25)/.24);
     const trap = !quick ? ease((u-.265)/.125)*(1-ease((u-.5)/.16)) : 0;
     const contact = Math.max(lift, trap);
     p.ankles[i] = [side*(.16-.022*contact), .08+.046*contact+.072*pulse((swing+.26)/.23),
       .075 + kick + trap*(.165+.18*cushion)];
     p.yaw[i] = side*(.1+1.03*contact);
   }
-  balance(p, weight*.58);
+  balance(p, weight*(quick ? .54 : .36+.41*cos(2*PI*u)));
 }
 
 function juggling(p: Pose, t: number) {
@@ -222,7 +224,8 @@ function cuts(p: Pose, t: number) {
     if (!(j === 2 && side === 1)) at[1] += (.026+.09*Math.abs(here[0]-next[0]))*sin(PI*b)**2;
     p.ankles[foot(side*s)] = at;
   }
-  balance(p,-s*shift*1.5);
+  p.twist = s*(.34*sin(PI*u/1.6) - .18*sin(PI*u/.8));
+  balance(p,-s*shift*1.6 + .22*s*sin(PI*u/.8));
 }
 
 function finish(p: Pose, t: number) {
@@ -264,16 +267,18 @@ function recovery(p: Pose, t: number) {
   const inhale = .012*sin(PI*local/2.5);
   if (part === 0) {
     p.ankles = [[-.12,.08,-.56],[.12,.08,.54]];
-    p.hips = [0,.752-.075*sink,.067*sink];
+    const shift = .067*sink;
+    p.hips = [0,.077 + Math.sqrt(.827**2-(.56+shift)**2),shift];
     p.lean = .14+.23*sink+inhale;
   } else if (part === 1) {
-    p.ankles = [[-.11,.08,-.2],[.11,.085,.49]];
+    p.ankles = [[-.11,.08,-.2],[.11,.098,.49]];
     p.pitch[1] = .72;
     p.hips = [0,.769-.057*sink,-.011-.06*sink];
     p.lean = .31+.69*sink+inhale;
   } else {
-    p.ankles = [[-.12,.073,-.65],[.12,.08,.68]];
-    p.hips = [0,.57-.126*sink,.058*sink];
+    p.ankles = [[-.12,.129,-.436],[.12,.08,.505]];
+    p.pitch[0] = -.25;
+    p.hips = [0,.57-.103*sink,.058*sink];
     p.lean = .087+inhale;
   }
   for (const s of sides) {
