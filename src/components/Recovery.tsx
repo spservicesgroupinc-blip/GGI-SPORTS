@@ -14,7 +14,7 @@ export class Recovery extends Component<Props, { failed: boolean }> {
     return <div className="app-recovery" role="alert">
       <strong>{back ? 'This game couldn’t open.' : 'This screen couldn’t open.'}</strong>
       <p>Check your connection and reload to get the latest app.</p>
-      {back && <button onClick={back}><ArrowLeft size={18}/> Back to Arcade</button>}
+      {back && <button onClick={back}><ArrowLeft size={18}/> Back to Games</button>}
       <button onClick={reloadApp}><RefreshCw size={18}/> Reload app</button>
     </div>;
   }
@@ -29,7 +29,7 @@ export function GameLoading({ name, back }: { name: string; back: () => void }) 
   return <div className="app-recovery" role="status">
     <strong>Loading {name}…</strong>
     {slow && <p>Taking a while? Check your connection or reload the app.</p>}
-    <button onClick={back}><ArrowLeft size={18}/> Back to Arcade</button>
+    <button onClick={back}><ArrowLeft size={18}/> Back to Games</button>
     {slow && <button onClick={reloadApp}>Reload app</button>}
   </div>;
 }

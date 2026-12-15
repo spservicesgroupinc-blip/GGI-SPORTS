@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowRight, ArrowUpRight, CalendarDays } from 'lucide-react';
+import { ArrowRight, CalendarDays } from 'lucide-react';
 import { gasAuth } from '../services/gasService';
 import { ClubMark, EventTicket, MemberAvatar, type ClubEvent } from './ClubUI';
 
@@ -8,19 +8,17 @@ interface DashboardProps {
   isLoading: boolean;
   townPicker: ReactNode;
   onViewEvents: (id?: string) => void;
-  onTrain: () => void;
-  onChat: () => void;
   onProfile: () => void;
 }
 
-export default function Dashboard({ events, isLoading, townPicker, onViewEvents, onChat, onTrain, onProfile }: DashboardProps) {
+export default function Dashboard({ events, isLoading, townPicker, onViewEvents, onProfile }: DashboardProps) {
   const fullName = gasAuth.getFullName();
   const firstName = fullName.trim().split(/\s+/)[0];
   const today = new Date().setHours(0, 0, 0, 0);
   const upcoming = events.filter(e => Date.parse(e.date) >= today)
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
   const registered = upcoming.filter(e => e.attendees?.includes(fullName));
-  const schedule = (registered.length ? registered : upcoming).slice(0, 2);
+  const schedule = (registered.length ? registered : upcoming).slice(0, 3);
 
   return (
     <div className="club-page">
@@ -36,29 +34,15 @@ export default function Dashboard({ events, isLoading, townPicker, onViewEvents,
         <section className="club-art home-poster animate-fade-in">
           <img alt="" src="/club/celebrate.webp" fetchPriority="high" />
           <p className="club-label truncate">Hey, {firstName}!</p>
-          <h1 className="club-display">Let's<br /><em>play.</em></h1>
+          <h1 className="club-display">Your<br /><em>club.</em></h1>
           <button className="club-action press" onClick={() => onViewEvents()}>
-            Find events <ArrowRight size={17} />
+            Browse events <ArrowRight size={17} />
           </button>
         </section>
-        <dl className="club-stats">
-          {[
-            ['Registered', registered.length],
-            ['Upcoming', upcoming.length],
-            ['Towns', gasAuth.getTowns().length],
-          ].map(([label, count]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{isLoading ? '–' : count}</dd>
-            </div>
-          ))}
-        </dl>
         <section>
           <div className="club-row">
             <h2 className="club-display">{registered.length ? 'Your schedule' : 'Coming up'}</h2>
-            <button type="button" className="club-link press" onClick={() => onViewEvents()}>
-              All events <ArrowUpRight size={17} />
-            </button>
+            {schedule.length > 0 && <span className="schedule-count">{registered.length || upcoming.length} upcoming</span>}
           </div>
           {isLoading ? <div className="skeleton h-28 rounded-2xl" /> :
             schedule.length ? (
@@ -67,23 +51,12 @@ export default function Dashboard({ events, isLoading, townPicker, onViewEvents,
                   onOpen={onViewEvents} compact />)}
               </div>
             ) : (
-              <button className="schedule-empty press" onClick={() => onViewEvents()}>
+              <div className="schedule-empty">
                 <CalendarDays size={26} />
-                <span><strong>No upcoming events</strong>Open the board to schedule one.</span>
-                <ArrowUpRight size={18} />
-              </button>
+                <span><strong>Your schedule is clear</strong>Games and practices you join will appear here.</span>
+              </div>
             )}
         </section>
-        <div className="club-shortcuts">
-          <button onClick={onTrain} className="club-art press">
-            <img src="/training/pitch.webp" alt="" />
-            <ArrowUpRight size={19} /><span className="club-display">Train</span>
-          </button>
-          <button onClick={onChat} className="club-art press">
-            <img src="/club/team.webp" alt="" />
-            <ArrowUpRight size={19} /><span className="club-display">Town chat</span>
-          </button>
-        </div>
       </div>
     </div>
   );

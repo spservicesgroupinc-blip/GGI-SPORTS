@@ -143,7 +143,6 @@ export default function AvatarBuilder({ currentUrl, onAvatarChange }: AvatarBuil
 
   return (
     <section className="avatar-studio">
-      <h2 className="club-display">Avatar Studio</h2>
       <div role="group" aria-label="Avatar type" className="club-tabs mt-3">
         <button type="button" disabled={!!busy} aria-pressed={!selfie} onClick={() => changeMode(false)}>
           <PawPrint size={17} /> Ready-made

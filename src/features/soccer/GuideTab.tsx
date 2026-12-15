@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, LayoutGrid, List, Check } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, LayoutGrid, List, Check } from 'lucide-react';
 import DrillCard from './DrillCard';
 import { CATEGORIES, DRILLS, type Drill, type DrillCategory, type HabitId } from './data';
 
@@ -17,19 +17,20 @@ export default function GuideTab({ doneHabits, onMarkHabit }: GuideTabProps) {
   return (
     <section aria-labelledby="library-heading">
       <div className="library-tools">
-        <h2 id="library-heading" className="training-type">Drill library</h2>
+        <h2 id="library-heading" className="sr-only">Drill library</h2>
+        <label className="library-filter">
+          <span className="sr-only">Drill category</span>
+          <select value={category} onChange={event => setCategory(event.target.value as typeof category)}>
+            {CATEGORIES.map(cat => (
+              <option key={cat} value={cat}>{cat === 'All' ? 'All drills' : cat}</option>
+            ))}
+          </select>
+          <ChevronDown size={18} aria-hidden="true" />
+        </label>
         <div className="library-switch" role="group" aria-label="Library layout">
           <button aria-label="Grid view" aria-pressed={!compact} onClick={() => setCompact(false)}><LayoutGrid size={19} /></button>
           <button aria-label="List view" aria-pressed={compact} onClick={() => setCompact(true)}><List size={21} /></button>
         </div>
-      </div>
-      <div className="library-filters no-scrollbar" role="group" aria-label="Drill categories">
-        {CATEGORIES.map(cat => (
-          <button key={cat} aria-pressed={category === cat} onClick={event => {
-            setCategory(cat);
-            event.currentTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          }}>{cat === 'All' ? 'All drills' : cat}</button>
-        ))}
       </div>
       <div className={compact ? 'drill-list' : 'drill-grid'} key={category}>
         {drills.map((drill, i) => {

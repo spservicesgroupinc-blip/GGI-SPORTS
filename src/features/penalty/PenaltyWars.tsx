@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Gamepad2, RotateCcw, Smartphone, Trophy, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowLeft, Check, Shirt, Users, ChevronRight, Gamepad2, RotateCcw, Smartphone, Trophy, Volume2, VolumeX, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../../services/gasService';
 import type { Member } from '../../components/DirectMessages';
 import type { DM } from '../../components/useOutbox';
-import { ClubLogo, MemberAvatar } from '../../components/ClubUI';
+import GameSection from '../../components/GameSection';
+import { MemberAvatar } from '../../components/ClubUI';
 import Field from './Field';
 import { makeSound } from './sound';
 import { begin, passPhone, read, readBook, resume, store, type Session } from './session';
@@ -183,8 +184,7 @@ export default function PenaltyWars({members,messages,games,peer,update,back,onF
   const picker=<KitPicker kit={kit} choose={i=>{setKit(i);store(key+'kit',i);}}/>;
   return <main className="pw">
     <header>
-      <button disabled={busy} aria-label={match?'Leave match':'Back to arcade'} onClick={match?leave:back}><ArrowLeft/></button>
-      <ClubLogo/><b>Penalty Wars</b>
+      <button disabled={busy} className="game-back" aria-label={match?'Leave match':'Back to Games'} onClick={match?leave:back}><ArrowLeft size={20}/> {match?'Leave match':'Games'}</button>
       <button aria-label="Game sound" aria-pressed={audio} onClick={()=>{sound.unlock(!audio);setAudio(!audio);store(key+'_audio',!audio);}}>{audio?<Volume2/>:<VolumeX/>}</button>
     </header>
     <div data-tab-scroll="start" className="pw-scroll" ref={scroll}>
@@ -197,31 +197,35 @@ export default function PenaltyWars({members,messages,games,peer,update,back,onF
           Resume {saved.mode==='cpu'?'vs CPU':saved.peer?'challenge':'two-player match'} <ChevronRight size={18}/></button>}
         <button className="pw-primary" onClick={()=>start(begin('cpu',kit,reflex))}><Gamepad2 size={21}/> Play vs CPU</button>
         <button className="pw-primary pw-secondary" onClick={()=>start(begin('local',kit))}><Smartphone size={18}/> Two players · One phone</button>
-        <p>Five kicks each. Ties against the CPU go to sudden death for up to five extra rounds. On one phone, lock in your picks and pass it over.</p>
-        {!reduce&&<div className="pw-style">
-          <strong>CPU keeper mode</strong>
-          {['Predict','React'].map((text,i)=><button key={text} aria-pressed={reflex===!!i}
-            onClick={()=>{setReflex(!!i);store(key+'_reflex',!!i);}}>{text}</button>)}
-        </div>}
-        <p>{reflex&&!reduce?'Watch the ball and tap a lane before it reaches the goal.':'Choose your dive before the kick. Take as long as you need.'}</p>
-        <h2>Keeper kit</h2>{picker}
-        <h2>Challenges</h2>
-        {open.map(g=><div className="pw-row" key={g.id}>
-          <strong>{name(g.peer)}</strong>
-          {g.status==='received'?<button onClick={()=>start(saved?.id===g.id?saved:{...begin('friend',kit),peer:g.peer,id:g.id,reply:true})}>Accept</button>:<span>Sent</span>}
-          <button onClick={()=>submit(g)}>{g.status==='sent'?'Cancel':'Decline'}</button></div>)}
-        {games===null?<p>Friend play needs the latest club server. Both modes above work offline.</p>:<>
-          <p>Challenge a teammate from your town after you’ve both sent a direct message. Your picks stay hidden until they reply. Invitations last seven days.</p>
-          {!friends.length&&!open.length&&<p>No eligible teammates yet.</p>}
-          {friends.map(m=><div className="pw-row" key={m.id}>
-            <MemberAvatar name={m.fullName} src={m.avatarUrl}/><strong>{m.fullName}</strong>
-            <button onClick={()=>start({...begin('friend',kit),peer:m.id})}>Challenge</button></div>)}
-        </>}
-        {recent.map(g=><div className="pw-row" key={g.id}><strong>{name(g.peer)}</strong>
-          <span>{g.score?.join(' – ')}</span><button onClick={()=>watch(g)}>Watch</button></div>)}
-        <h2>Trophy room</h2>
-        <p>{book.games} matches · {book.wins} wins · {book.goals} goals · {book.saves} saves on this device</p>
-        {trophies(book).map(t=><div key={t.title} className="pw-row"><Trophy color={t.earned?'#ffbe42':'#68748a'} size={19}/><strong>{t.title}</strong>{t.earned?'Earned':t.hint}</div>)}
+        <p>Five kicks each. Take turns shooting and defending.</p>
+        <GameSection title="Keeper settings" icon={Shirt}>
+          {!reduce&&<div className="pw-style">
+            <strong>CPU keeper mode</strong>
+            {['Predict','React'].map((text,i)=><button key={text} aria-pressed={reflex===!!i}
+              onClick={()=>{setReflex(!!i);store(key+'_reflex',!!i);}}>{text}</button>)}
+          </div>}
+          <p>{reflex&&!reduce?'Watch the ball and tap a lane before it reaches the goal.':'Choose your dive before the kick. Take as long as you need.'}</p>
+          <h2>Keeper kit</h2>{picker}
+        </GameSection>
+        <GameSection title="Challenges" icon={Users} expanded={!!peer || open.some(g=>g.status==='received')}>
+          {open.map(g=><div className="pw-row" key={g.id}>
+            <strong>{name(g.peer)}</strong>
+            {g.status==='received'?<button onClick={()=>start(saved?.id===g.id?saved:{...begin('friend',kit),peer:g.peer,id:g.id,reply:true})}>Accept</button>:<span>Sent</span>}
+            <button onClick={()=>submit(g)}>{g.status==='sent'?'Cancel':'Decline'}</button></div>)}
+          {games===null?<p>Friend play needs the latest club server. Both modes above work offline.</p>:<>
+            <p>Challenge a teammate from your town after you’ve both sent a direct message. Your picks stay hidden until they reply. Invitations last seven days.</p>
+            {!friends.length&&!open.length&&<p>No eligible teammates yet.</p>}
+            {friends.map(m=><div className="pw-row" key={m.id}>
+              <MemberAvatar name={m.fullName} src={m.avatarUrl}/><strong>{m.fullName}</strong>
+              <button onClick={()=>start({...begin('friend',kit),peer:m.id})}>Challenge</button></div>)}
+          </>}
+          {recent.map(g=><div className="pw-row" key={g.id}><strong>{name(g.peer)}</strong>
+            <span>{g.score?.join(' – ')}</span><button onClick={()=>watch(g)}>Watch</button></div>)}
+        </GameSection>
+        <GameSection title="Trophy room" icon={Trophy}>
+          <p>{book.games} matches · {book.wins} wins · {book.goals} goals · {book.saves} saves on this device</p>
+          {trophies(book).map(t=><div key={t.title} className="pw-row"><Trophy color={t.earned?'#ffbe42':'#68748a'} size={19}/><strong>{t.title}</strong>{t.earned?'Earned':t.hint}</div>)}
+        </GameSection>
       </div>
       {replace&&<div className="pw-confirm" role="dialog" aria-modal="true" aria-label="Replace saved match">
         <div><h2>Replace saved match?</h2><p>Starting this game clears the unfinished match on this phone.</p>

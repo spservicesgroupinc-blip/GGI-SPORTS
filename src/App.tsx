@@ -11,7 +11,7 @@ import { Recovery, GameLoading } from './components/Recovery';
 import { readIds, storage } from './lib/storage';
 const DribbleRush = lazy(() => import('./features/rush/DribbleRush'));
 const PenaltyWars = lazy(() => import('./features/penalty/PenaltyWars'));
-import { Calendar, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, Search, RefreshCw, WifiOff, AlertCircle, Plus, Trash2, Loader2 } from 'lucide-react';
+import { Calendar, LayoutTemplate, Users, MapPin, LogOut, MessageSquare, ArrowLeft, ChevronDown, Search, RefreshCw, WifiOff, AlertCircle, Plus, Trash2, Loader2 } from 'lucide-react';
 import { ClubMark, EventTicket, FooterMark } from './components/ClubUI';
 import './club.css';
 import Login from './components/Login';
@@ -503,12 +503,7 @@ export default function App() {
     penalty: games?.filter(game => game.status === 'received').length ?? 0,
     inbox: unreadInboxCount,
   };
-  function navigate(tab: Destination, thread?: 'chat' | 'dms') {
-    if (thread) {
-      setInboxTab(thread);
-      setView('inbox');
-      return;
-    }
+  function navigate(tab: Destination) {
     if (tab === 'penalty') return openGame('menu');
     if (tab === view) {
       const pane = content.current?.querySelector<HTMLElement>('[data-tab-scroll]');
@@ -680,7 +675,7 @@ export default function App() {
           </Recovery>
         ) : view === 'admin' ? (
           <AdminPanel
-            onBack={() => { setView('calendar'); loadData({ force: true }); }}
+            onBack={() => { setView('profile'); loadData({ force: true }); }}
           />
         ) : view === 'soccer' ? (
           <SoccerTracker />
@@ -688,11 +683,7 @@ export default function App() {
           <main className="club-page inbox-page">
             {!dmThreadOpen && (
               <header className="inbox-header">
-                <div className="club-art club-banner">
-                  <img src="/club/team.webp" alt="" />
-                  <p className="club-label">{activeTown}</p>
-                  <h1 className="club-display">Inbox</h1>
-                </div>
+                <h1 className="club-display">Inbox</h1>
                 <div className="club-tabs" role="group" aria-label="Inbox type">
                   <button aria-pressed={inboxTab === 'chat'} onClick={() => setInboxTab('chat')}>
                     <Users size={17} /> Town chat
@@ -724,6 +715,7 @@ export default function App() {
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <Profile onBack={() => setView('dashboard')} onSignOut={handleLogout} onLeaveTown={handleLeaveTown}
+              onManage={() => setView('admin')}
               onAvatarChange={avatarUrl => {
                 const id = gasAuth.getUserId();
                 setMembers(prev => prev.map(m => m.id === id ? { ...m, avatarUrl } : m));
@@ -732,8 +724,7 @@ export default function App() {
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <Dashboard events={events} isLoading={isLoadingEvents} townPicker={mobileTown}
-              onTrain={() => setView('soccer')} onProfile={() => setView('profile')}
-              onChat={() => { setInboxTab('chat'); setView('inbox'); }}
+              onProfile={() => setView('profile')}
               onViewEvents={id => {
                 setDateFilter('all');
                 setSearchQuery('');
@@ -754,43 +745,37 @@ export default function App() {
                   }}>
                     <Plus size={17} /> New event
                   </button>
-                  <button onClick={() => setView('admin')} aria-label="Admin panel" className="club-icon press">
-                    <Settings size={20} />
-                  </button>
                 </div>
               </header>
               <div className="event-board px-4 max-w-5xl mx-auto w-full flex-1">
-                <div className="club-art club-banner mb-4">
-                  <img src="/club/stadium.webp" alt="" />
-                  <p className="club-label">{new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric', weekday: 'short' })}</p>
-                  <h1 className="club-display">Events</h1>
-                </div>
-                {/* Search & filter */}
-                <div className="flex flex-col sm:flex-row gap-3 mb-4 md:mb-6">
-                  <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
-                    <input
-                      type="search"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search events or locations"
-                      aria-label="Search events"
-                      className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-surface/85 border border-stroke/70 text-base text-ink outline-none focus:border-brand-500 focus:bg-surface placeholder:text-muted shadow-soft"
-                    />
+                <h1 className="club-display mb-3">Events</h1>
+                {(events.length > 0 || searchQuery || dateFilter !== 'all') && (
+                  <div className="flex flex-col sm:flex-row gap-3 mb-4 md:mb-6">
+                    <div className="relative flex-1">
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted pointer-events-none" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search events or locations"
+                        aria-label="Search events"
+                        className="w-full min-h-[44px] pl-10 pr-4 rounded-full bg-surface/85 border border-stroke/70 text-base text-ink outline-none focus:border-brand-500 focus:bg-surface placeholder:text-muted shadow-soft"
+                      />
+                    </div>
+                    <div className="board-filters" role="group" aria-label="Filter events">
+                      {(['all', 'week', 'going'] as const).map(f => (
+                        <button
+                          key={f}
+                          onClick={() => setDateFilter(f)}
+                          aria-pressed={dateFilter === f}
+                          className="press"
+                        >
+                          {f === 'all' ? 'All events' : f === 'week' ? 'Next 7 days' : 'Going'}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="board-filters" role="group" aria-label="Filter events">
-                    {(['all', 'week', 'going'] as const).map(f => (
-                      <button
-                        key={f}
-                        onClick={() => setDateFilter(f)}
-                        aria-pressed={dateFilter === f}
-                        className="press"
-                      >
-                        {f === 'all' ? 'All events' : f === 'week' ? 'Next 7 days' : 'Going'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                )}
 
                 {isLoadingEvents ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-6">
@@ -819,7 +804,7 @@ export default function App() {
                     </h3>
                     <p className="text-base text-body-text mt-2 max-w-sm mx-auto">
                       {events.length === 0
-                        ? 'Schedule the first game or practice for your town.'
+                        ? 'Use New event to schedule a game or practice.'
                         : 'Try another search or switch to All events.'}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3 mt-6">
@@ -835,17 +820,6 @@ export default function App() {
                           className="min-h-[44px] px-4 rounded-xl bg-brand-100 text-brand-text text-sm font-semibold hover:bg-brand-300/40 active:scale-[0.98] transition-all"
                         >
                           Clear filters
-                        </button>
-                      )}
-                      {events.length === 0 && (
-                        <button
-                          onClick={(e) => {
-                            createTriggerRef.current = e.currentTarget;
-                            setIsCreateEventOpen(true);
-                          }}
-                          className="min-h-[44px] px-4 rounded-xl bg-brand-700 hover:bg-brand-600 active:bg-brand-800 text-white text-sm font-semibold transition-colors flex items-center gap-1.5"
-                        >
-                          <Plus className="w-4 h-4" /> Create Event
                         </button>
                       )}
                     </div>
@@ -945,8 +919,7 @@ export default function App() {
 
         {/* Reserve space for navigation and the mark outside the scrolling view. */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
-          <MobileDock current={view} navigate={navigate} openGame={openGame}
-            badges={{ ...badges, chat: unreadMessagesCount, dms: unreadDirectMessagesCount }} />
+          <MobileDock current={view} navigate={navigate} badges={badges} />
         )}
         <div className="club-bottom md:hidden"><FooterMark /></div>
 

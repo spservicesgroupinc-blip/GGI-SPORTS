@@ -121,33 +121,23 @@
   border-radius: 100px;
 }
 .training-start:hover { background: var(--color-brand-400); }
-.library-tools { margin: clamp(18px, 2.8cqw, 32px) 0 9px; }
-.library-tools .training-type { font-size: clamp(26px, 3.6cqw, 36px); }
+.library-tools { margin: 16px 0; gap: 12px; }
 .library-switch button[aria-pressed=true] { background: var(--color-sunken); color: var(--color-ink); }
 .library-switch button[aria-pressed=false] { color: var(--color-muted); }
-.library-filters {
-  overflow-x: auto;
-  display: flex;
-  gap: 8px;
-  margin-inline: -4px calc(-1 * var(--gutter));
-  padding: 4px var(--gutter) 18px 4px;
-  scroll-padding-inline: 6px;
-  scroll-snap-type: x proximity;
-}
-.library-filters button {
-  flex-shrink: 0;
-  font-size: 13px;
-  padding: 0 14px;
-  scroll-snap-align: start;
-  border-radius: 100px;
+.library-filter { position: relative; flex: 1; min-width: 0; }
+.library-filter select {
+  appearance: none;
+  width: 100%;
   min-height: 44px;
-  font-weight: 700;
-  box-shadow: inset 0 0 0 1px var(--color-stroke);
+  padding: 0 36px 0 14px;
+  font-size: 16px;
+  font-weight: 750;
+  border-radius: 14px;
+  border: 1px solid var(--color-stroke);
   background: var(--color-surface);
-  color: var(--color-body-text);
-  transition: background-color .16s;
+  color: var(--color-ink);
 }
-.library-filters button[aria-pressed=true] { background: var(--color-ink); color: var(--color-canvas); box-shadow: none; }
+.library-filter svg { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; }
 .drill-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -207,7 +197,7 @@
 @media (hover:hover) {
   .drill-tile:hover img { transform: scale(1.055); }
   .drill-tile:hover .drill-action { background: var(--kit-orange); color: var(--kit-black); }
-  .training-help:hover, .library-switch button:hover, .library-filters button[aria-pressed=false]:hover { background: var(--color-sunken); }
+  .training-help:hover, .library-switch button:hover { background: var(--color-sunken); }
 }
 .training-sheet {
   color: var(--color-ink);

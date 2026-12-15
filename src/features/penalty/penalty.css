@@ -1,11 +1,11 @@
 .pw{background:#071326;color:#fff;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;--fire:#ff8026}
 .pw header,.pw-row,.pw-score,.pw-link,.pw-primary,.pw-kits{display:flex;align-items:center;gap:10px}
 .pw header{flex:none;padding:max(env(safe-area-inset-top),6px) 10px 5px;border-bottom:1px solid #ffffff17}
-.pw header .ggi-logo{width:49px}
-.pw header b,.pw h1,.pw h2,.pw-score b,.pw-verdict,.pw-call{font:400 21px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.pw h1,.pw h2,.pw-score b,.pw-verdict,.pw-call{font:400 21px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em}
 .pw header button{display:grid;place-items:center;width:44px;height:44px}
 .pw header button:last-child{margin-left:auto}
 .pw-scroll{flex:1;overflow:auto;min-height:0;margin:auto;width:min(100%,540px);padding-bottom:20px}
+.pw .pw-scroll > fieldset > .pw-cover{aspect-ratio:auto;height:clamp(124px,22dvh,222px)}
 .pw-cover{background:linear-gradient(90deg,#03112588,transparent 74%),url(/penalty/cover.webp) center/cover;aspect-ratio:1.78;display:flex;align-items:center;padding-left:6%}
 .pw h1{font-size:clamp(40px,11.4vw,59px);line-height:1.03;transform:skew(-7deg);text-shadow:0 4px 14px #041328}
 .pw em{font-style:normal;color:var(--fire)}

@@ -1,6 +1,6 @@
 import { storage } from '../lib/storage';
 import { useState } from 'react';
-import { ChevronLeft, Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, Settings, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
 import { ClubMark, MemberAvatar } from './ClubUI';
 import UpdateButton from './UpdateButton';
@@ -8,6 +8,7 @@ import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
   onBack: () => void;
+  onManage: () => void;
   onSignOut: () => void;
   onAvatarChange: (url: string) => void;
   /** Leaves a town. Resolves with the updated membership list; throws on failure. */
@@ -33,7 +34,7 @@ function applyThemeMode(mode: ThemeMode) {
   if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
-export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange }: ProfileProps) {
+export default function Profile({ onBack, onManage, onSignOut, onLeaveTown, onAvatarChange }: ProfileProps) {
   const [fullName, setFullName] = useState(gasAuth.getFullName());
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -127,7 +128,10 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
             <MemberAvatar name={gasAuth.getFullName()} src={avatarUrl} />
           </section>
 
-          <AvatarBuilder currentUrl={avatarUrl} onAvatarChange={onAvatarChange} />
+          <details className="profile-options" open={!avatarUrl}>
+            <summary>Change avatar <ChevronDown size={18} /></summary>
+            <AvatarBuilder currentUrl={avatarUrl} onAvatarChange={onAvatarChange} />
+          </details>
 
           {saved && (
             <div role="status" className="animate-pop-in px-4 py-3 bg-success/10 rounded-2xl flex items-center gap-2 text-success-text text-sm font-semibold">
@@ -266,6 +270,10 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
           <UpdateButton/>
 
           {/* Sign out — calm, reversible action; lives above the danger zone */}
+          <button type="button" onClick={onManage} className="club-link w-full gap-3">
+            <Settings size={19}/> Manage club <ChevronRight size={18} className="ml-auto"/>
+          </button>
+
           <section className="animate-rise-in animate-delay-200">
             <button
               onClick={onSignOut}
@@ -275,18 +283,18 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
                 <LogOut className="w-5 h-5 text-brand-600" />
               </span>
               <span className="text-base font-bold">Sign out</span>
-              <span className="ml-auto text-xs text-muted font-semibold">See you soon</span>
             </button>
           </section>
 
-          {/* Danger zone — tinted wash, no heavy border box */}
-          <section className="animate-rise-in animate-delay-300 rounded-3xl bg-danger/5 px-5 py-5">
+          <details className="profile-options" onToggle={e => {
+            if (!e.currentTarget.open) setConfirmingDelete(false);
+          }}>
+            <summary>Delete account <ChevronDown size={18} /></summary>
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-danger/10 flex items-center justify-center shrink-0">
                 <ShieldAlert className="w-5 h-5 text-danger" />
               </div>
               <div className="flex-1 min-w-0">
-                <h2 className="text-base font-bold text-ink">Delete Account</h2>
                 <p className="text-sm text-body-text mt-1 max-w-sm">
                   Permanently removes your profile, event registrations, and messages. This cannot be undone.
                 </p>
@@ -328,7 +336,7 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
                 </>
               )}
             </div>
-          </section>
+          </details>
 
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 pt-4 text-sm text-muted">
             <a href="/privacy.html" className="inline-flex items-center px-2 min-h-[44px] hover:text-body-text underline underline-offset-2">Privacy</a>

@@ -180,11 +180,11 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
         {/* ---------- Events tab ---------- */}
         {tab === 'events' && (
           <div className="space-y-6">
-            <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
-              <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">
+            <details className="bg-surface border border-stroke rounded-2xl px-5 py-1 shadow-soft">
+              <summary className="min-h-[44px] text-sm font-bold text-ink flex items-center gap-2 cursor-pointer">
                 <Plus className="w-4 h-4" /> Create Event
-              </h3>
-              <form onSubmit={handleAddEvent} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              </summary>
+              <form onSubmit={handleAddEvent} className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
                 <div className="md:col-span-2 space-y-1.5">
                   <label htmlFor="ev-title" className={labelClasses}>Event Title</label>
                   <input id="ev-title" required value={newEventTitle} onChange={e => setNewEventTitle(e.target.value)} type="text" className={inputClasses(false)} />
@@ -224,7 +224,7 @@ export default function AdminPanel({ onBack }: AdminPanelProps) {
                   </button>
                 </div>
               </form>
-            </section>
+            </details>
 
             <section className="bg-surface border border-stroke rounded-2xl p-6 shadow-soft">
               <h3 className="text-sm font-semibold text-muted uppercase tracking-wider mb-4 flex items-center gap-2">

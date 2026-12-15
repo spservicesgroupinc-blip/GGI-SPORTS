@@ -6,8 +6,7 @@
   display:flex; align-items:center; justify-content:space-between; gap:10px;
 }
 .rush header { padding:max(6px,env(safe-area-inset-top)) 12px 6px; }
-.rush header .ggi-logo { width:50px; }
-.rush header b,.rush h2,.rush h1,.rush-panel h2,.rush-records b,.rush-hud b,.rush-call {
+.rush h2,.rush h1,.rush-panel h2,.rush-records b,.rush-hud b,.rush-call {
   font:400 22px/1.04 Anton, Impact, sans-serif; text-transform:uppercase;
 }
 .rush button,.rush-field button,.rush select {
@@ -39,6 +38,7 @@
 .rush-row button,.rush select,.rush-kits button,.rush-alt { background:#172b46; padding-inline:13px; }
 .rush select { color:white; font-size:16px; }
 .rush-kits { margin-top:12px; gap:6px; }
+.rush-demo { display:block; width:min(100%, 30dvh); aspect-ratio:9/16; margin:14px auto 0; border-radius:14px; object-fit:contain; background:#061329; }
 .rush-kits button { flex:1; padding:10px 0; flex-direction:column; font-size:12px; }
 .rush-kits [aria-pressed=true] { outline:2px solid var(--rush-orange); }
 .rush-primary,.rush-alt { margin-top:10px; padding:11px; width:100%; }
