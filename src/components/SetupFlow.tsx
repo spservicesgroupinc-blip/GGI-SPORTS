@@ -6,6 +6,7 @@ import { TOWNS } from '../lib/towns';
 import { AccountPoster, NameField, PasswordField } from './AccountUI';
 
 interface SetupFlowProps {
+  initialTown: string;
   onDone: (role: string, opts?: { initialView?: 'profile' | 'dashboard' }) => void;
   onExitToSignIn: () => void;
 }
@@ -13,11 +14,11 @@ interface SetupFlowProps {
 const STEPS = ['Name', 'Town', 'Password'];
 const POSTERS = ['team', 'stadium', 'jersey', 'celebrate'] as const;
 
-export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
+export default function SetupFlow({ initialTown, onDone, onExitToSignIn }: SetupFlowProps) {
   const [step, setStep] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const [fullName, setFullName] = useState('');
-  const [town, setTown] = useState('');
+  const [town, setTown] = useState(initialTown);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);

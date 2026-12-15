@@ -27,6 +27,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   const [accountDeleted, setAccountDeleted] = useState(
     () => storage.getItem('ggi_account_deleted') === '1'
   );
+  const [signupTown, setSignupTown] = useState('');
   const [page, setPage] = useState(() => sessionExpired || accountDeleted ? 'signin' : publicPage());
 
   useEffect(() => {
@@ -74,12 +75,12 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
     }
   };
 
-  if (page === 'landing') return <LandingPage />;
+  if (page === 'landing') return <LandingPage onTown={setSignupTown} />;
 
   return (
     <main className="club-login">
       {page === 'signup' ? (
-        <SetupFlow onDone={onLogin} onExitToSignIn={() => { window.location.hash = 'signin'; }} />
+        <SetupFlow initialTown={signupTown} onDone={onLogin} onExitToSignIn={() => { window.location.hash = 'signin'; }} />
       ) : (
         <>
           <AccountPoster image="sprint" />
