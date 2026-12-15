@@ -108,7 +108,7 @@ export default function Chat({ members, messages, isLoading, actions, recipient 
     <section className="conversation" aria-label={recipient ? 'Direct conversation' : 'Town chat'}>
       {!recipient && <p className="chat-audience">Everyone in {town} can see this chat</p>}
       <div className="thread-frame">
-        <div className="thread-feed" ref={feed} role="log" aria-label="Messages" aria-live="polite"
+        <div data-tab-scroll="end" className="thread-feed" ref={feed} role="log" aria-label="Messages" aria-live="polite"
           onScroll={e => {
             const el = e.currentTarget;
             following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 65;

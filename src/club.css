@@ -54,6 +54,8 @@
   overflow: hidden;
 }
 .club-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.home-profile { display: grid; justify-items: center; gap: 2px; min-width: 44px; font-size: 11px; line-height: 14px; font-weight: 800; }
+.home-profile .club-avatar { width: 34px; height: 34px; font-size: 16px; }
 .club-town { position: relative; display: flex; align-items: center; }
 .club-town select { appearance: none; width: 150px; padding-inline: 29px 19px; border: 0; background: transparent; font-size: 16px; font-weight: 700; text-overflow: ellipsis; }
 .club-town svg { position: absolute; pointer-events: none; }
@@ -183,15 +185,6 @@
 .event-cover { padding: 20px; min-height: 128px; display: grid; gap: 10px; align-content: end; }
 .event-cover::before { background: linear-gradient(45deg,#111 12%, #111a 65%,transparent); }
 .event-cover h2 { font-size: 32px; text-shadow: 0 1px 6px #000; }
-.club-dock {
-  border: 1px solid #ffffff26;
-  background: #161514fa;
-  padding-inline: 6px;
-  box-shadow: 0 6px 18px #10152026;
-}
-.club-dock button { color: #eee; min-width: 0; border-radius: 24px; }
-.club-dock button[aria-current] { color: var(--pitch); background: var(--accent); }
-.club-dock button > span { font-size: 11px; }
 @media (max-width: 370px) {
   .club-bar .club-mark .ggi-logo { width: 65px; }
   .club-bar .club-mark span { font-size: 12px; }
@@ -199,7 +192,6 @@
   .club-town select { width: 132px; padding-inline: 20px; }
   .club-town svg:first-child { left: 0; }
   .club-bar .club-action { padding-inline: 8px; font-size: 13px; gap: 3px; }
-  .club-dock button > span { font-size: 11px; }
   .board-filters button { padding-inline: 11px; font-size: 13px; }
   .event-ticket { grid-template-columns: 56px minmax(0,1fr) 22px; }
   .ticket-body { padding: 12px 10px; }
@@ -504,8 +496,5 @@
   .club-page { max-width: 680px; width: 100%; margin: auto; }
 }
 
-.pw-entry{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:90px;margin-top:12px;padding:12px 16px;border-radius:18px;color:white;background:linear-gradient(90deg,#031021 8%,#031021a1 45%,transparent 75%),url(/penalty/cover.webp) center 43% / cover}
-.pw-entry .club-display{transform:skew(-7deg);font-size:clamp(22px,6.4vw,32px)}
-.pw-entry strong{display:flex;gap:4px;align-items:center;font-size:12px;background:#ff812c;color:#081728;border-radius:25px;padding:9px 12px}
 
 .pw-loading{display:grid;place-items:center;flex:1;background:linear-gradient(#06132770,#061327da),url(/penalty/cover.webp) center/cover;color:white;font:26px Anton,Impact,sans-serif;text-transform:uppercase}

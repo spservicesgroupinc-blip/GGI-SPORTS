@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Gamepad2, RotateCcw, Smartphone, Trophy, Volume2, VolumeX, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../../services/gasService';
 import type { Member } from '../../components/DirectMessages';
@@ -11,7 +11,7 @@ import { cpuShot, finished, goal, kits, picks, predict, record, score, trophies,
   type Game, type Shot, type Turn } from './rules';
 import './penalty.css';
 
-type Props = {members:Member[]; messages:DM[]; games:Game[]|null; peer:string; update:(games:Game[])=>void; back:()=>void};
+type Props = {members:Member[]; messages:DM[]; games:Game[]|null; peer:string; update:(games:Game[])=>void; back:()=>void; onFocusChange?:(focused:boolean)=>void};
 
 function KitPicker({kit,choose}:{kit:number;choose:(i:number)=>void}) {
   return <div className="pw-kits" role="group" aria-label="Keeper kit">
@@ -42,7 +42,7 @@ function Scorecard({history,planning,disabled,onPlay}:{
   </div>;
 }
 
-export default function PenaltyWars({members,messages,games,peer,update,back}:Props){
+export default function PenaltyWars({members,messages,games,peer,update,back,onFocusChange}:Props){
   const uid=gasAuth.getUserId()!;
   const key='ggi_penalty_'+uid;
   const saveKey=key+'_match_'+gasAuth.getActiveTown();
@@ -61,6 +61,11 @@ export default function PenaltyWars({members,messages,games,peer,update,back}:Pr
   const [notice,setNotice]=useState('');
   const [newCups,setNewCups]=useState<string[]>([]);
   const [replace,setReplace]=useState<Session|null>(null);
+  const focused = !!match || !!replace;
+  useLayoutEffect(() => {
+    onFocusChange?.(focused);
+    return () => onFocusChange?.(false);
+  }, [focused, onFocusChange]);
   const alive=useRef(true);
   const scroll=useRef<HTMLDivElement>(null);
   useEffect(()=>{alive.current=true;return ()=>{alive.current=false;sound.close();};},[sound]);
@@ -182,7 +187,7 @@ export default function PenaltyWars({members,messages,games,peer,update,back}:Pr
       <ClubLogo/><b>Penalty Wars</b>
       <button aria-label="Game sound" aria-pressed={audio} onClick={()=>{sound.unlock(!audio);setAudio(!audio);store(key+'_audio',!audio);}}>{audio?<Volume2/>:<VolumeX/>}</button>
     </header>
-    <div className="pw-scroll" ref={scroll}>
+    <div data-tab-scroll="start" className="pw-scroll" ref={scroll}>
     {!match?<fieldset disabled={busy}>
       <div className="pw-cover"><h1>Penalty<br/><em>Wars</em></h1></div>
       <div className="pw-body">

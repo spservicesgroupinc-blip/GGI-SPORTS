@@ -6,7 +6,7 @@
 import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import type { Game } from './features/penalty/rules';
 const PenaltyWars = lazy(() => import('./features/penalty/PenaltyWars'));
-import { Calendar, House, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
+import { Calendar, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, Search, RefreshCw, WifiOff, AlertCircle, Plus, Trash2, Loader2 } from 'lucide-react';
 import { ClubMark, EventTicket, FooterMark } from './components/ClubUI';
 import './club.css';
 import Login from './components/Login';
@@ -22,20 +22,14 @@ import SoccerTracker from './features/soccer/SoccerTracker';
 import { fetchFromGas, gasAuth } from './services/gasService';
 import { TOWNS } from './lib/towns';
 
-type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer' | 'penalty';
+import MobileDock, { destinations, type Destination } from './components/MobileDock';
+
+type ViewMode = Destination | 'admin';
 
 
 /** Capacity 0 means "no limit" — those events can never be full. */
 const isEventFull = (event: { capacity: number; currentRegistrations: number }) =>
   event.capacity > 0 && event.currentRegistrations >= event.capacity;
-
-const NAV_ITEMS: { view: ViewMode; label: string; icon: typeof House }[] = [
-  { view: 'dashboard', label: 'Home', icon: House },
-  { view: 'calendar', label: 'Events', icon: Calendar },
-  { view: 'soccer', label: 'Train', icon: Target },
-  { view: 'inbox', label: 'Inbox', icon: MessageSquare },
-  { view: 'profile', label: 'Profile', icon: UserSquare },
-];
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(gasAuth.isAuthenticated());
@@ -57,6 +51,7 @@ export default function App() {
   const inbox = useOutbox(activeTown, messages, directMessages);
   const [members, setMembers] = useState<any[]>([]);
   const [games,setGames]=useState<Game[]|null>([]);
+  const [inMatch, setInMatch] = useState(false);
   const [peer,setPeer]=useState('');
   const revision=useRef(0);
   const play=(id='')=>{setPeer(id);setView('penalty');};
@@ -455,8 +450,36 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selectedEventUrlId, view]);
 
+  const content = useRef<HTMLDivElement>(null);
+  const badges: Partial<Record<Destination, number>> = {
+    calendar: unreadEventsCount,
+    penalty: games?.filter(game => game.status === 'received').length ?? 0,
+    inbox: unreadInboxCount,
+  };
+  function navigate(tab: Destination, thread?: 'chat' | 'dms') {
+    if (thread) {
+      setInboxTab(thread);
+      setView('inbox');
+      return;
+    }
+    if (tab === view) {
+      const pane = content.current?.querySelector<HTMLElement>('[data-tab-scroll]');
+      if (pane) pane.scrollTo({
+        top: pane.dataset.tabScroll === 'end' ? pane.scrollHeight : 0,
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+      return;
+    }
+    if (tab === 'penalty') return play();
+    if (tab === 'inbox') {
+      if (unreadDirectMessagesCount && !unreadMessagesCount) setInboxTab('dms');
+      if (unreadMessagesCount && !unreadDirectMessagesCount) setInboxTab('chat');
+    }
+    setView(tab);
+  }
+
   // Focused tasks hide the global bottom nav (ERG-04)
-  const isFocusedTask = view === 'penalty' || view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
+  const isFocusedTask = (view === 'penalty' && inMatch) || view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
 
   // Filtered events for the board
   const filteredEvents = events
@@ -548,11 +571,10 @@ export default function App() {
 
         <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto">
           <div className="px-3 pb-2 text-xs font-semibold text-muted uppercase tracking-wider">Navigation</div>
-          {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => (
-            <button key={v} onClick={() => setView(v)} className={`press relative flex w-full items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-full transition-colors ${view === v ? 'bg-brand-100 text-brand-text font-semibold' : 'text-body-text hover:bg-sunken hover:text-ink'}`}>
+          {destinations.map(({ view: v, label, icon: Icon }) => (
+            <button key={v} onClick={() => navigate(v)} className={`press relative flex w-full items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-full transition-colors ${view === v ? 'bg-brand-100 text-brand-text font-semibold' : 'text-body-text hover:bg-sunken hover:text-ink'}`}>
               <Icon className={`w-5 h-5 ${view === v ? 'scale-110' : ''} transition-transform`} /> <span>{label}</span>
-              {v === 'calendar' && unreadEventsCount > 0 && <span className="absolute right-3 bg-info text-on-info text-xs font-bold px-1.5 py-0.5 rounded-full tabular">{unreadEventsCount}</span>}
-              {v === 'inbox' && unreadInboxCount > 0 && <span className="absolute right-3 bg-info text-on-info text-xs font-bold px-1.5 py-0.5 rounded-full tabular">{unreadInboxCount}</span>}
+              {(badges[v] ?? 0) > 0 && <span className="absolute right-3 bg-info text-on-info text-xs font-bold px-1.5 py-0.5 rounded-full tabular">{badges[v]}</span>}
             </button>
           ))}
         </nav>
@@ -591,13 +613,13 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
+      <div ref={content} className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         {/* Global connection banner — covers every view (FND-03) */}
         {staleBanner}
         {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
         {view === 'penalty' ? (
           <Suspense fallback={<div className="pw-loading" role="status">Loading Penalty Wars…</div>}>
-            <PenaltyWars key={activeTown} peer={peer} messages={directMessages} games={games} members={members}
+            <PenaltyWars key={activeTown} onFocusChange={setInMatch} peer={peer} messages={directMessages} games={games} members={members}
               update={data=>{revision.current++;setGames(data);}} back={()=>setView('dashboard')}/>
           </Suspense>
         ) : view === 'admin' ? (
@@ -645,7 +667,7 @@ export default function App() {
           </main>
         ) : view === 'profile' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
-            <Profile onSignOut={handleLogout} onLeaveTown={handleLeaveTown}
+            <Profile onBack={() => setView('dashboard')} onSignOut={handleLogout} onLeaveTown={handleLeaveTown}
               onAvatarChange={avatarUrl => {
                 const id = gasAuth.getUserId();
                 setMembers(prev => prev.map(m => m.id === id ? { ...m, avatarUrl } : m));
@@ -654,7 +676,6 @@ export default function App() {
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <Dashboard events={events} isLoading={isLoadingEvents} townPicker={mobileTown}
-              onPlay={()=>play()} invites={games?.filter(g=>g.status==='received').length||0}
               onTrain={() => setView('soccer')} onProfile={() => setView('profile')}
               onChat={() => { setInboxTab('chat'); setView('inbox'); }}
               onViewEvents={id => {
@@ -666,7 +687,7 @@ export default function App() {
           </main>
         ) : (
           <div className="flex-1 flex overflow-hidden">
-            <main className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
+            <main data-tab-scroll="start" className="flex-1 flex flex-col h-full bg-canvas overflow-y-auto">
               <header className="club-bar">
                 <div className="md:hidden">{mobileTown}</div>
                 <span className="hidden md:block font-bold text-ink">{activeTown}</span>
@@ -868,29 +889,8 @@ export default function App() {
 
         {/* Reserve space for navigation and the mark outside the scrolling view. */}
         {!isFocusedTask && !(selectedEvent && view === 'calendar') && (
-          <nav aria-label="Main" className="club-dock md:hidden mx-3 mt-2 shrink-0 flex items-center gap-1 rounded-full h-[64px]">
-            {NAV_ITEMS.map(({ view: v, label, icon: Icon }) => {
-              const badge =
-                v === 'calendar' ? unreadEventsCount :
-                v === 'inbox' ? unreadInboxCount : 0;
-              const active = view === v;
-              return (
-                <button
-                  key={v}
-                  onClick={() => setView(v)}
-                  aria-label={label}
-                  aria-current={active ? 'page' : undefined}
-                  className={`press flex-1 flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-full ${active ? 'bg-brand-100 text-brand-text' : 'text-muted'}`}
-                >
-                  <div className="relative">
-                    <Icon className={`w-6 h-6 transition-transform ${active ? 'scale-110' : ''}`} />
-                    {badge > 0 && <span className="absolute -top-1 -right-2 bg-info text-on-info text-xs font-bold px-1 min-w-4 h-4 flex items-center justify-center rounded-full tabular">{badge}</span>}
-                  </div>
-                  <span className={`text-[10px] leading-none ${active ? 'font-bold' : 'font-semibold'}`}>{label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <MobileDock current={view} navigate={navigate}
+            badges={{ ...badges, chat: unreadMessagesCount, dms: unreadDirectMessagesCount }} />
         )}
         <div className="club-bottom md:hidden"><FooterMark /></div>
 

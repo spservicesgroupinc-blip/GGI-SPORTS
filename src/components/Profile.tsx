@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, X } from 'lucide-react';
+import { ChevronLeft, Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
 import { ClubMark, MemberAvatar } from './ClubUI';
 import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
+  onBack: () => void;
   onSignOut: () => void;
   onAvatarChange: (url: string) => void;
   /** Leaves a town. Resolves with the updated membership list; throws on failure. */
@@ -30,7 +31,7 @@ function applyThemeMode(mode: ThemeMode) {
   if (meta) meta.content = effective === 'dark' ? '#0E1116' : '#FAFAF8';
 }
 
-export default function Profile({ onSignOut, onLeaveTown, onAvatarChange }: ProfileProps) {
+export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange }: ProfileProps) {
   const [fullName, setFullName] = useState(gasAuth.getFullName());
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -108,7 +109,8 @@ export default function Profile({ onSignOut, onLeaveTown, onAvatarChange }: Prof
   return (
     <div className="club-page profile-page">
       <header className="club-bar">
-        <h1 className="club-display">Profile</h1>
+        <button type="button" className="club-icon press md:hidden" aria-label="Back home" onClick={onBack}><ChevronLeft /></button>
+        <h1 className="club-display mr-auto">Profile</h1>
         <ClubMark />
       </header>
       <div className="club-scroll">

@@ -4,8 +4,6 @@ import { gasAuth } from '../services/gasService';
 import { ClubMark, EventTicket, MemberAvatar, type ClubEvent } from './ClubUI';
 
 interface DashboardProps {
-  onPlay: () => void;
-  invites: number;
   events: ClubEvent[];
   isLoading: boolean;
   townPicker: ReactNode;
@@ -15,7 +13,7 @@ interface DashboardProps {
   onProfile: () => void;
 }
 
-export default function Dashboard({ events, isLoading, townPicker, onViewEvents, onChat, onTrain, onProfile, onPlay, invites }: DashboardProps) {
+export default function Dashboard({ events, isLoading, townPicker, onViewEvents, onChat, onTrain, onProfile }: DashboardProps) {
   const fullName = gasAuth.getFullName();
   const firstName = fullName.trim().split(/\s+/)[0];
   const today = new Date().setHours(0, 0, 0, 0);
@@ -29,11 +27,12 @@ export default function Dashboard({ events, isLoading, townPicker, onViewEvents,
       <header className="club-bar">
         <ClubMark />
         <div className="ml-auto md:hidden">{townPicker}</div>
-        <button type="button" onClick={onProfile} aria-label="View profile" className="press">
+        <button type="button" onClick={onProfile} aria-label="View profile" className="home-profile press">
           <MemberAvatar name={fullName} src={gasAuth.getAvatarUrl()} />
+          <span>Profile</span>
         </button>
       </header>
-      <div className="club-scroll">
+      <div data-tab-scroll="start" className="club-scroll">
         <section className="club-art home-poster animate-fade-in">
           <img alt="" src="/club/celebrate.webp" fetchPriority="high" />
           <p className="club-label truncate">Hey, {firstName}!</p>
@@ -42,10 +41,6 @@ export default function Dashboard({ events, isLoading, townPicker, onViewEvents,
             Find events <ArrowRight size={17} />
           </button>
         </section>
-        <button className="pw-entry press" onClick={onPlay}>
-          <span className="club-display">Penalty <em>Wars</em></span>
-          <strong>{invites ? invites+' waiting' : 'Play'} <ArrowRight size={16}/></strong>
-        </button>
         <dl className="club-stats">
           {[
             ['Registered', registered.length],
