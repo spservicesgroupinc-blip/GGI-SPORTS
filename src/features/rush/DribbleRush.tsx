@@ -3,6 +3,7 @@ import { ArrowLeft, Flag, Lock, Play, RefreshCw, Shirt, Trophy, Volume2, VolumeX
 import { ClubLogo } from '../../components/ClubUI';
 import type { Member } from '../../components/DirectMessages';
 import type { DM, MessageActions } from '../../components/useOutbox';
+import { validMoves } from '../../services/responses';
 import { fetchFromGas, gasAuth } from '../../services/gasService';
 import { loadLocal } from '../soccer/store';
 import { makeSound } from '../penalty/sound';
@@ -18,7 +19,16 @@ type Props = {
 type Book = {gear:Gear; combo:number; best:number; dodges:number; day?:Finish; kit:number; number:number; sound:boolean};
 function read(key:string):Book {
   const initial={gear:{boots:"Volt",ball:"Classic",stadium:"Club field"},combo:0,best:0,dodges:0,kit:0,number:10,sound:true};
-  try { return {...initial,...JSON.parse(localStorage.getItem(key)||'{}')}; }
+  try {
+    const saved:Book={...initial,...JSON.parse(localStorage.getItem(key)||'{}')};
+    if (!saved.gear || typeof saved.gear !== 'object') saved.gear=initial.gear;
+    if (!Number.isInteger(saved.number) || saved.number<1 || saved.number>99) saved.number=10;
+    for (const field of ['best','dodges','combo','kit'] as const) {
+      if (!Number.isSafeInteger(saved[field]) || saved[field]<0) saved[field]=0;
+    }
+    if (saved.day && (!validMoves(saved.day.moves) || !Number.isSafeInteger(saved.day.distance))) delete saved.day;
+    return saved;
+  }
   catch {return initial;}
 }
 

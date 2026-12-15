@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type { Game } from './features/penalty/rules';
 import type { Race } from './features/rush/run';
-import './features/rush/arcade.css';
+import Arcade from './components/Arcade';
+import { Recovery, GameLoading } from './components/Recovery';
+import { readIds, storage } from './lib/storage';
 const DribbleRush = lazy(() => import('./features/rush/DribbleRush'));
 const PenaltyWars = lazy(() => import('./features/penalty/PenaltyWars'));
 import { Calendar, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, Search, RefreshCw, WifiOff, AlertCircle, Plus, Trash2, Loader2 } from 'lucide-react';
@@ -99,37 +101,41 @@ export default function App() {
   const [townError, setTownError] = useState<string | null>(null);
 
   const [seenEventIds, setSeenEventIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('seenEventIds') || '[]'); } catch { return []; }
+    return readIds('seenEventIds');
   });
 
   const [seenMessageIds, setSeenMessageIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('seenMessageIds') || '[]'); } catch { return []; }
+    return readIds('seenMessageIds');
   });
 
   const [seenDirectMessageIds, setSeenDirectMessageIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('seenDirectMessageIds') || '[]'); } catch { return []; }
+    return readIds('seenDirectMessageIds');
   });
 
+  const seenEvents = useMemo(() => new Set(seenEventIds), [seenEventIds]);
+  const seenTown = useMemo(() => new Set(seenMessageIds), [seenMessageIds]);
+  const seenDirect = useMemo(() => new Set(seenDirectMessageIds), [seenDirectMessageIds]);
   const toastedMessageIds = useRef<Set<string>>(new Set());
   const toastTimerRef = useRef<number | null>(null);
   const [activeToast, setActiveToast] = useState<{ id: string, text: string, fromUser: string, fromUserId: string } | null>(null);
 
   useEffect(() => {
-    localStorage.setItem('seenEventIds', JSON.stringify(seenEventIds));
+    storage.setItem('seenEventIds', JSON.stringify(seenEventIds));
   }, [seenEventIds]);
 
   useEffect(() => {
-    localStorage.setItem('seenMessageIds', JSON.stringify(seenMessageIds));
+    storage.setItem('seenMessageIds', JSON.stringify(seenMessageIds));
   }, [seenMessageIds]);
 
   useEffect(() => {
-    localStorage.setItem('seenDirectMessageIds', JSON.stringify(seenDirectMessageIds));
+    storage.setItem('seenDirectMessageIds', JSON.stringify(seenDirectMessageIds));
   }, [seenDirectMessageIds]);
 
   useEffect(() => {
     if (view === 'calendar' && events.length > 0) {
       setSeenEventIds(prev => {
-        const newIds = events.map(e => e.id).filter(id => !prev.includes(id));
+        const seen = new Set(prev);
+        const newIds = events.map(e => e.id).filter(id => !seen.has(id));
         return newIds.length > 0 ? [...prev, ...newIds] : prev;
       });
     }
@@ -138,7 +144,8 @@ export default function App() {
   useEffect(() => {
     if (view === 'inbox' && inboxTab === 'chat' && messages.length > 0) {
       setSeenMessageIds(prev => {
-        const newIds = messages.map(m => m.id).filter(id => !prev.includes(id));
+        const seen = new Set(prev);
+        const newIds = messages.map(m => m.id).filter(id => !seen.has(id));
         return newIds.length > 0 ? [...prev, ...newIds] : prev;
       });
     }
@@ -147,7 +154,7 @@ export default function App() {
   useEffect(() => {
     if (directMessages.length > 0) {
       const userId = gasAuth.getUserId();
-      const unseenDMs = directMessages.filter(m => m.toUserId === userId && !seenDirectMessageIds.includes(m.id));
+      const unseenDMs = directMessages.filter(m => m.toUserId === userId && !seenDirect.has(m.id));
       if (unseenDMs.length > 0) {
         const newest = unseenDMs[unseenDMs.length - 1];
         if (!toastedMessageIds.current.has(newest.id)) {
@@ -171,15 +178,16 @@ export default function App() {
         }
       }
     }
-  }, [directMessages, seenDirectMessageIds, members, view]);
+  }, [directMessages, seenDirect, members, view, inboxTab, dmThreadOpen]);
 
   const markDMsAsSeen = useCallback((fromUserId: string) => {
     setSeenDirectMessageIds(prev => {
         const userId = gasAuth.getUserId();
+        const seen = new Set(prev);
         const newIds = directMessages
             .filter(m => m.toUserId === userId && m.fromUserId === fromUserId)
             .map(m => m.id)
-            .filter(id => !prev.includes(id));
+            .filter(id => !seen.has(id));
         return newIds.length > 0 ? [...prev, ...newIds] : prev;
     });
   }, [directMessages]);
@@ -209,13 +217,26 @@ export default function App() {
   const authedRef = useRef(isAuthenticated);
   authedRef.current = isAuthenticated;
 
-  const pollState = useRef({ inFlight: false, queued: false, seq: 0 });
+  const pollState = useRef({ controller: null as AbortController | null, queued: false });
+  const stopPoll = useCallback(() => {
+    const state = pollState.current;
+    state.controller?.abort();
+    state.controller = null;
+    state.queued = false;
+  }, []);
+  const playing = useRef(inMatch);
+  playing.current = inMatch;
   const loadData = async (opts?: { force?: boolean; messagesOnly?: boolean }) => {
     const town = activeTownRef.current;
     const token = gasAuth.getToken();
-    if (!token || !town) return;
+    if (!token || !town || playing.current || document.hidden) return;
+    if (!navigator.onLine) {
+      setIsLoadingEvents(false);
+      setIsStale(true);
+      return;
+    }
     const state = pollState.current;
-    if (state.inFlight) {
+    if (state.controller) {
       // Never stack polls: a slow backend response would otherwise let the
       // refresh timer pile up requests on top of each other.
       // A forced refresh (after a write or a town switch) runs once when the
@@ -223,20 +244,21 @@ export default function App() {
       if (opts?.force) state.queued = true;
       return;
     }
-    state.inFlight = true;
-    const seq = ++state.seq;
+    const controller = new AbortController();
+    state.controller = controller;
+    const { signal } = controller;
     const avatarAtStart = gasAuth.getAvatarUrl();
     const before = revision.current;
     try {
-      const data = await fetchFromGas('pollData', { town, messagesOnly: opts?.messagesOnly });
+      const data = await fetchFromGas('pollData', { town, messagesOnly: opts?.messagesOnly }, { signal });
       // Discard stale responses: switching towns while a poll is in flight
       // must not overwrite the new town's events/chat with the old town's.
-      if (seq !== state.seq || town !== activeTownRef.current || token !== gasAuth.getToken()) return;
+      if (signal.aborted || town !== activeTownRef.current || token !== gasAuth.getToken()) return;
       if (data) {
-        if (data.events) setEvents(data.events);
+        if (Array.isArray(data.events)) setEvents(data.events);
         setMessages(data.messages || []);
         setDirectMessages(data.directMessages || []);
-        if (data.members) {
+        if (Array.isArray(data.members)) {
           if (revision.current===before) setGames(data.penaltyMatches??null);
           const self = data.members.find((member: { id: string }) => member.id === gasAuth.getUserId());
           if (self && typeof self.avatarUrl === 'string') {
@@ -251,51 +273,66 @@ export default function App() {
       setIsStale(false);
       setLastUpdated(Date.now());
     } catch (err) {
-      if (seq === state.seq && town === activeTownRef.current && token === gasAuth.getToken()) {
+      if (!signal.aborted && town === activeTownRef.current && token === gasAuth.getToken()) {
         console.error('Failed to poll data:', err);
         setIsStale(true);
       }
     } finally {
-      state.inFlight = false;
-      if (state.queued) {
-        state.queued = false;
-        loadData();
+      if (state.controller === controller) {
+        state.controller = null;
+        if (!opts?.messagesOnly) setIsLoadingEvents(false);
+        if (state.queued) {
+          state.queued = false;
+          void loadData();
+        }
       }
     }
   };
 
   useEffect(() => {
-    if (isAuthenticated && activeTown) {
-      setGames([]);
-      setMessages([]);
-      setMembers([]);
-      setIsLoadingEvents(true);
-      loadData({ force: true }).finally(() => {
-        setIsLoadingEvents(false);
-      });
-    }
-  }, [isAuthenticated, activeTown]);
+    setGames([]);
+    setEvents([]);
+    setMessages([]);
+    setDirectMessages([]);
+    setMembers([]);
+    setLastUpdated(null);
+    setIsStale(false);
+    setIsLoadingEvents(!!isAuthenticated && !!activeTown);
+    return stopPoll;
+  }, [isAuthenticated, activeTown, stopPoll]);
 
   const inInbox = view === 'inbox';
   useEffect(() => {
-    if (!isAuthenticated || !activeTown) return;
+    if (!isAuthenticated || !activeTown || inMatch) {
+      stopPoll();
+      return;
+    }
     let lastFull = Date.now();
-    const refresh = () => {
-      if (document.hidden || pollState.current.inFlight) return;
-      const messagesOnly = inInbox && Date.now() - lastFull < 15000;
+    const refresh = (full: boolean) => {
+      if (document.hidden || pollState.current.controller) return;
+      const messagesOnly = !full && inInbox && Date.now() - lastFull < 15000;
       if (!messagesOnly) lastFull = Date.now();
       void loadData({ messagesOnly });
     };
-    if (inInbox) refresh();
-    const interval = setInterval(refresh, inInbox ? 4000 : 15000);
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('online', refresh);
+    const resume = () => refresh(true);
+    const visibility = () => document.hidden ? stopPoll() : resume();
+    const offline = () => {
+      stopPoll();
+      setIsLoadingEvents(false);
+      setIsStale(true);
+    };
+    resume();
+    const interval = setInterval(() => refresh(false), inInbox ? 4000 : 15000);
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('offline', offline);
+    window.addEventListener('online', resume);
     return () => {
       clearInterval(interval);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('offline', offline);
+      window.removeEventListener('online', resume);
     };
-  }, [isAuthenticated, activeTown, inInbox]);
+  }, [isAuthenticated, activeTown, inInbox, inMatch, stopPoll]);
 
   // Organizer/admin delete. Lets the error bubble so the confirm control can
   // show a recoverable message, and updates the board without a full reload.
@@ -339,9 +376,9 @@ export default function App() {
     }
   };
 
-  const unreadEventsCount = events.filter(e => !seenEventIds.includes(e.id)).length;
-  const unreadMessagesCount = messages.filter(m => m.userId !== gasAuth.getUserId() && !seenMessageIds.includes(m.id)).length;
-  const unreadDirectMessagesCount = directMessages.filter(m => m.toUserId === gasAuth.getUserId() && !seenDirectMessageIds.includes(m.id)).length;
+  const unreadEventsCount = events.filter(e => !seenEvents.has(e.id)).length;
+  const unreadMessagesCount = messages.filter(m => m.userId !== gasAuth.getUserId() && !seenTown.has(m.id)).length;
+  const unreadDirectMessagesCount = directMessages.filter(m => m.toUserId === gasAuth.getUserId() && !seenDirect.has(m.id)).length;
   const unreadInboxCount = unreadMessagesCount + unreadDirectMessagesCount;
 
   const handleLoginSuccess = (role?: string, opts?: { initialView?: 'profile' | 'dashboard' }) => {
@@ -625,31 +662,22 @@ export default function App() {
       {/* Main Content Area */}
       <div ref={content} className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
         {/* Global connection banner — covers every view (FND-03) */}
-        {staleBanner}
+        {!inMatch && staleBanner}
         {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
-        {view === 'penalty' ? (
-          <Suspense fallback={<div className="pw-loading" role="status"
-            style={arcade==='rush'?{backgroundImage:'linear-gradient(#06132770,#061327da),url(/club/sprint.webp)'}:undefined}>
-            {arcade==='rush'?'Loading Dribble Rush…':'Loading Penalty Wars…'}
-          </div>}>
-            {arcade==='menu'?(
-              <main className="ggi-arcade" data-tab-scroll="start">
-                <h1><ClubMark/> Arcade</h1>
-                <button className="arcade-rush" onClick={()=>openGame('rush')}>
-                  <span>Dribble<br/><em>Rush</em></span><b>Daily run →</b>
-                </button>
-                <button className="arcade-wars" onClick={()=>openGame('wars')}>
-                  <span>Penalty<br/><em>Wars</em></span><b>{badges.penalty?badges.penalty+' waiting':'Shootout'} →</b>
-                </button>
-              </main>
-            ):arcade==='rush'?(
-              <DribbleRush key={activeTown} focus={setInMatch} members={members} messages={directMessages}
-                challenge={challenge} send={inbox.actions.send} back={()=>openGame('menu')}/>
-            ):(
-            <PenaltyWars key={activeTown} onFocusChange={setInMatch} peer={peer} messages={directMessages} games={games} members={members}
-              update={data=>{revision.current++;setGames(data);}} back={()=>openGame('menu')}/>
-            )}
-          </Suspense>
+        {view === 'penalty' && arcade === 'menu' ? (
+          <Arcade invites={badges.penalty ?? 0} open={openGame} />
+        ) : view === 'penalty' ? (
+          <Recovery key={arcade} back={() => openGame('menu')}>
+            <Suspense fallback={<GameLoading name={arcade === 'rush' ? 'Dribble Rush' : 'Penalty Wars'} back={() => openGame('menu')}/>}>
+              {arcade === 'rush' ? (
+                <DribbleRush key={activeTown} focus={setInMatch} members={members} messages={directMessages}
+                  challenge={challenge} send={inbox.actions.send} back={() => openGame('menu')}/>
+              ) : (
+                <PenaltyWars key={activeTown} onFocusChange={setInMatch} peer={peer} messages={directMessages} games={games} members={members}
+                  update={data=>{revision.current++;setGames(data);}} back={() => openGame('menu')}/>
+              )}
+            </Suspense>
+          </Recovery>
         ) : view === 'admin' ? (
           <AdminPanel
             onBack={() => { setView('calendar'); loadData({ force: true }); }}

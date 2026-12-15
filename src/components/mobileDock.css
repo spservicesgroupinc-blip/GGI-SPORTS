@@ -51,6 +51,7 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.dock-rail button > * { pointer-events: none; }
 .dock-symbol {
   display: grid;
   place-items: center;
@@ -121,6 +122,7 @@
   color: white;
   overflow: visible;
 }
+.club-sheet:not([open]), .club-sheet:not([open])::backdrop { pointer-events:none; }
 .club-sheet::backdrop { background: #030b1cc2; backdrop-filter: blur(9px); }
 .sheet-panel {
   border-radius: 30px 30px 0 0;

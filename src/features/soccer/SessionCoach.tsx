@@ -1,3 +1,4 @@
+import { storage } from '../../lib/storage';
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, Flag, PartyPopper, Pause, Play, SkipForward, Volume2, VolumeX, Megaphone } from 'lucide-react';
 import TrainingSheet from './TrainingSheet';
@@ -88,7 +89,7 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
   const [remaining, setRemaining] = useState(blocks[0].seconds);
   const [running, setRunning] = useState(false);
   const [trained, setTrained] = useState(0);
-  const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
+  const [muted, setMuted] = useState(() => storage.getItem(MUTE_KEY) === '1');
   const [logged, setLogged] = useState(false);
   const [ringFlash, setRingFlash] = useState(false);
 
@@ -108,7 +109,7 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         audioRef.current = new Ctx();
       }
-      if (audioRef.current.state === 'suspended') void audioRef.current.resume();
+      if (audioRef.current.state === 'suspended') void audioRef.current.resume().catch(() => {});
       return audioRef.current;
     } catch {
       return null;
@@ -205,7 +206,7 @@ export default function SessionCoach({ habit, drill, alreadyDone, onClose, onMar
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
-    localStorage.setItem(MUTE_KEY, next ? '1' : '0');
+    storage.setItem(MUTE_KEY, next ? '1' : '0');
   };
 
   /* ---------- Brief ---------- */

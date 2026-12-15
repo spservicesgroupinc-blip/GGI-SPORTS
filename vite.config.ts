@@ -9,8 +9,10 @@ export default defineConfig({
       react(), 
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['penalty/*.webp', 'training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/ggi-mark.svg', 'icons/*.png', 'pwa-icon.svg'],
+        // Keep the currently open version intact during games and conversations.
+        registerType: 'prompt',
+        injectRegister: false,
+        includeAssets: ['penalty/*.webp', 'training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/*.woff2', 'club/ggi-mark.svg', 'icons/*.png', 'pwa-icon.svg'],
         // privacy/terms/support are picked up by the default precache glob;
         // listing them here too produced duplicate precache entries.
         manifest: {
@@ -50,26 +52,6 @@ export default defineConfig({
               urlPattern: /^https:\/\/script\.google\.com\/.*/i,
               handler: 'NetworkOnly',
               options: { cacheName: 'ggi-gas-get' }
-            },
-            {
-              // Google Fonts stylesheets (index.css @import)
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'ggi-fonts-css',
-                expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-                cacheableResponse: { statuses: [200] }
-              }
-            },
-            {
-              // Google Fonts font files
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'ggi-fonts-files',
-                expiration: { maxEntries: 20, maxAgeSeconds: 60 * 60 * 24 * 365 },
-                cacheableResponse: { statuses: [200] }
-              }
             },
             {
               // Avatar thumbnails straight from Google Drive

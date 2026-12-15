@@ -1,5 +1,22 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/club/jakarta-latin.woff2") format("woff2");
+}
+.app-recovery {
+  flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column;
+  align-items: center; justify-content: safe center; gap: 14px; text-align: center;
+  background: #081427; color: white; padding: max(24px, env(safe-area-inset-top)) 20px 24px;
+}
+#root > .app-recovery { height: 100dvh; }
+.app-recovery button {
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 10px 20px;
+  border-radius: 16px; background: #ff8326; color: #081427; font-weight: 800;
+}
 
 /* ============================================================
    GGI Youth Sports — Design tokens (DESIGN.md contract, v2)

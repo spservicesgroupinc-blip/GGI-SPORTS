@@ -14,7 +14,7 @@ function Film({ kind }: { kind: Kind }) {
   const video = useRef<HTMLVideoElement>(null);
   const label = useRef<HTMLSpanElement>(null);
   const slider = useRef<HTMLInputElement>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => !navigator.onLine);
   const [playing, setPlaying] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [visible, setVisible] = useState(false);
   const [slow, setSlow] = useState(false);
@@ -66,11 +66,26 @@ function Film({ kind }: { kind: Kind }) {
     }
     let cancelled = false;
     let frame = 0;
+    let lastTime = -1;
     const tick = () => {
-      sync();
+      // Skip unchanged or buffered frames, especially on 120 Hz screens.
+      if (Math.abs(node.currentTime - lastTime) >= 1/30) {
+        lastTime = node.currentTime;
+        sync();
+      }
       frame = requestAnimationFrame(tick);
     };
+    let timeout = 0;
+    const waiting = () => {
+      clearTimeout(timeout);
+      timeout = window.setTimeout(() => { if (!cancelled) setFailed(true); }, 8000);
+    };
+    const running = () => clearTimeout(timeout);
+    node.addEventListener('waiting', waiting);
+    node.addEventListener('playing', running);
+    waiting();
     node.play().then(() => {
+      running();
       if (!cancelled) tick();
     }).catch(error => {
       if (cancelled) return;
@@ -79,6 +94,9 @@ function Film({ kind }: { kind: Kind }) {
     });
     return () => {
       cancelled = true;
+      running();
+      node.removeEventListener('waiting', waiting);
+      node.removeEventListener('playing', running);
       cancelAnimationFrame(frame);
     };
   }, [playing, visible, sync, failed]);

@@ -15,7 +15,7 @@ export default function CanvasDiagram({ kind }: { kind: Kind }) {
 
   useEffect(() => {
     const node = canvas.current!;
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
     node.width = Math.round(width*dpr);
     node.height = Math.round(height*dpr);
     draw.current = createScene(node,kind);
@@ -39,6 +39,7 @@ export default function CanvasDiagram({ kind }: { kind: Kind }) {
       if (!draw.current) return;
       const duration = demos[kind].duration;
       const active = playing && visible;
+      if (active && now-last < 30) { frame = requestAnimationFrame(paint); return; }
       if (active) elapsed.current = (elapsed.current + Math.min(65,now-last)*(slow ? .0005 : .001)) % duration;
       last = now;
       const cue = draw.current(elapsed.current);

@@ -1,4 +1,8 @@
 /// <reference types="vite/client" />
+import { storage } from '../lib/storage';
+
+import { validAccount, validateResponse } from './responses';
+
 // Fallback pinned to the club's live Apps Script deployment so every build
 // (including a Vercel build without the env var set) always points at the
 // right backend. The /exec URL is public by design — auth is per-request in
@@ -37,15 +41,19 @@ interface StoredSession {
   avatarUrl?: string;
 }
 
-export async function callGas(payload: any, retryCount = 0) {
+export async function callGas(payload: any, retryCount = 0, signal?: AbortSignal) {
   if (!GAS_URL || !isAllowedGasUrl(GAS_URL)) {
     throw new Error('Please provide a valid Google Apps Script Web App URL (must start with https://script.google.com)');
   }
 
+  if (!navigator.onLine) throw new Error('You’re offline. Reconnect and try again.');
   // Apps Script can occasionally hang on a lock wait; never leave a spinner
   // running forever. 45s is above the backend's worst-case lock wait + retry.
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 45000);
+  if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+  const cancel = () => controller.abort();
+  signal?.addEventListener('abort', cancel, { once: true });
+  const timeoutId = setTimeout(cancel, payload.action === 'pollData' ? 15000 : 45000);
 
   try {
     const response = await fetch(GAS_URL, {
@@ -70,7 +78,7 @@ export async function callGas(payload: any, retryCount = 0) {
     // page. Only inspect the START of the body — a chat message containing
     // "<html" inside valid JSON must not be misread as an HTML response.
     if (text.trim().startsWith('<')) {
-      throw new Error('Google Apps Script returned an HTML page. Ensure it is deployed with "Execute as: Me" and "Who has access: Anyone".');
+      throw new Error('The club server is unavailable. Please try again later.');
     }
 
     let result;
@@ -80,6 +88,7 @@ export async function callGas(payload: any, retryCount = 0) {
       throw new Error('Invalid JSON response from server.');
     }
 
+    if (!result || typeof result.success !== 'boolean') throw new Error('Incomplete server response. Try again.');
     if (!result.success) {
       if (result.error === 'unauthorized' && payload.token && payload.token === gasAuth.getToken()) {
         gasAuth.logout();
@@ -88,26 +97,29 @@ export async function callGas(payload: any, retryCount = 0) {
       throw new Error(result.error || 'Unknown error');
     }
 
+    validateResponse(payload.action, result.data, payload.messagesOnly === true);
     return result.data;
   } catch (error) {
+    if (signal?.aborted) throw error;
     // The backend throws "LOCK_TIMEOUT: …" when another execution held the
     // script lock — retry with backoff instead of surfacing a scary error to a kid.
     const msg = error instanceof Error ? error.message : String(error);
     // Generation may already have been billed before the sheet lock failed.
     if (payload.action !== 'generateAvatar' && msg.startsWith('LOCK_TIMEOUT') && retryCount < 2) {
       await new Promise(r => setTimeout(r, 500 * (retryCount + 1) + Math.floor(Math.random() * 300)));
-      return callGas(payload, retryCount + 1);
+      return callGas(payload, retryCount + 1, signal);
     }
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new Error('The club server took too long to respond. Check your connection and try again.');
     }
     console.error('GAS Request Failed:', error);
     if (error instanceof TypeError) {
-      throw new Error('Could not reach the server (CORS error or network failure). Check the URL.');
+      throw new Error('Couldn’t reach the club. Check your connection and try again.');
     }
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -122,7 +134,7 @@ let currentAvatarUrl: string | null = null;
 
 function persistSession() {
   if (!sessionToken) {
-    localStorage.removeItem(SESSION_KEY);
+    storage.removeItem(SESSION_KEY);
     return;
   }
   const session: StoredSession = {
@@ -134,15 +146,15 @@ function persistSession() {
     activeTown: activeTown,
     avatarUrl: currentAvatarUrl || '',
   };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  storage.setItem(SESSION_KEY, JSON.stringify(session));
 }
 
 function hydrateSession() {
   try {
-    const raw = localStorage.getItem(SESSION_KEY);
+    const raw = storage.getItem(SESSION_KEY);
     if (!raw) return;
     const session: StoredSession = JSON.parse(raw);
-    if (!session.token || !session.userId) return;
+    if (!validAccount(session)) return;
     sessionToken = session.token;
     currentUserId = session.userId;
     currentFullName = session.fullName;
@@ -152,7 +164,7 @@ function hydrateSession() {
     activeTown = session.activeTown || (currentTowns.length > 0 ? currentTowns[0] : null);
     currentAvatarUrl = session.avatarUrl || null;
   } catch (e) {
-    localStorage.removeItem(SESSION_KEY);
+    storage.removeItem(SESSION_KEY);
   }
 }
 
@@ -222,7 +234,7 @@ export const gasAuth = {
   isAuthenticated: () => sessionToken !== null,
 };
 
-export async function fetchFromGas(action: string, payload: any = {}, opts: { silent?: boolean } = {}) {
+export async function fetchFromGas(action: string, payload: any = {}, opts: { silent?: boolean; signal?: AbortSignal } = {}) {
   const token = gasAuth.getToken();
   if (!token) {
     if (opts.silent) return null;
@@ -234,7 +246,9 @@ export async function fetchFromGas(action: string, payload: any = {}, opts: { si
     // session token or action; town stays caller-overridable (pollData
     // passes an explicit one) and otherwise falls back to the active town.
     const body = { town: activeTown, ...payload };
-    return await callGas({ ...body, action, token });
+    const result = await callGas({ ...body, action, token }, 0, opts.signal);
+    if (action !== 'logout' && token !== gasAuth.getToken()) throw new Error('Session changed.');
+    return result;
   } catch (error) {
     if (opts.silent) return null; // caller owns the fallback (e.g. soccer tracker)
     throw error;

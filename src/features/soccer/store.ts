@@ -4,12 +4,13 @@
  * - Logs are keyed by LOCAL `YYYY-MM-DD` (never UTC) to avoid midnight rollover bugs.
  * - Writes hit namespaced localStorage instantly (works offline / outside with a ball).
  * - A debounced background sync pushes the blob to the Apps Script backend
- *   (`getSoccerData` / `saveSoccerData` in Code.gs). If the backend hasn't been
- *   re-pasted yet, sync fails silently and localStorage remains the source of truth.
+ *   (`getSoccerData` / `saveSoccerData` in Code.gs). Uploads wait for a successful
+ *   read so a slow or offline launch cannot overwrite existing training history.
  * - Merging is additive only (union of days/habits, max/min records) so neither
  *   source can erase data.
  */
 
+import { storage } from '../../lib/storage';
 import type { HabitId } from './data';
 import { fetchFromGas, gasAuth } from '../../services/gasService';
 
@@ -74,9 +75,10 @@ const storageKey = (): string => `${KEY_PREFIX}${gasAuth.getUserId() || 'guest'}
 
 export const loadLocal = (): SoccerData => {
   try {
-    const raw = localStorage.getItem(storageKey());
+    const raw = storage.getItem(storageKey());
     if (!raw) return emptyData();
     const parsed = JSON.parse(raw) as SoccerData;
+    if (!validLog(parsed)) return emptyData();
     return {
       logs: parsed.logs ?? {},
       records: {
@@ -89,8 +91,8 @@ export const loadLocal = (): SoccerData => {
   }
 };
 
-export const saveLocal = (data: SoccerData): void => {
-  localStorage.setItem(storageKey(), JSON.stringify(data));
+export const saveLocal = (data: SoccerData): boolean => {
+  return storage.setItem(storageKey(), JSON.stringify(data));
 };
 
 /** Additive merge — used when the backend returns a (possibly older) blob. */
@@ -119,32 +121,34 @@ export const mergeData = (local: SoccerData, remote: SoccerData): SoccerData => 
   };
 };
 
-/** Try to pull the backend blob and merge it into local. Silent on any failure. */
-export const syncFromBackend = async (local: SoccerData): Promise<SoccerData | null> => {
-  try {
-    const remote = (await fetchFromGas('getSoccerData', {}, { silent: true })) as SoccerData | null;
-    if (!remote || (!remote.logs && !remote.records)) return null;
-    const merged = mergeData(local, remote);
-    if (JSON.stringify(merged) !== JSON.stringify(local)) {
-      return merged;
-    }
-    return null; // nothing new — don't touch React state
-  } catch {
-    return null; // backend action not deployed yet, offline, etc. — localStorage rules
+function validLog(value: SoccerData) {
+  return !!value?.logs && typeof value.logs === 'object' && !Array.isArray(value.logs) &&
+    Object.values(value.logs).every(row => Array.isArray(row) && row.every(id => typeof id === 'string'));
+}
+
+export async function fetchTraining(signal: AbortSignal): Promise<SoccerData> {
+  const remote = await fetchFromGas('getSoccerData', {}, {signal});
+  if (!validLog(remote) || !Number.isFinite(remote.records?.jugglePb) ||
+      (remote.records.wallPb !== null && !Number.isFinite(remote.records.wallPb))) {
+    throw new Error('Invalid training data');
   }
-};
+  return remote;
+}
 
-let syncTimer: ReturnType<typeof setTimeout> | null = null;
-
-/** Debounced fire-and-forget push of the latest blob. */
-export const scheduleSync = (data: SoccerData): void => {
-  if (syncTimer) clearTimeout(syncTimer);
+// Serialize writes so a slow connection cannot save an earlier edit last.
+let syncTimer: ReturnType<typeof setTimeout> | undefined;
+let writing = Promise.resolve();
+export function scheduleSync(data: SoccerData, report: (saved:boolean) => void) {
+  const owner = gasAuth.getToken();
+  clearTimeout(syncTimer);
   syncTimer = setTimeout(() => {
-    fetchFromGas('saveSoccerData', { blob: data }, { silent: true }).catch(() => {
-      /* silent — localStorage already has it */
+    writing = writing.then(async () => {
+      if (!owner || owner !== gasAuth.getToken()) return;
+      const response = await fetchFromGas('saveSoccerData', { blob: data }, { silent: true });
+      if (owner === gasAuth.getToken()) report(response?.saved === true);
     });
   }, SYNC_DELAY_MS);
-};
+}
 
 /* ---------------- streak / stats math ---------------- */
 

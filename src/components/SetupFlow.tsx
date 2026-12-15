@@ -1,3 +1,4 @@
+import { storage } from '../lib/storage';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check, MapPin, Loader2, AlertCircle, Sparkles } from 'lucide-react';
 import { gasAuth } from '../services/gasService';
@@ -40,7 +41,7 @@ export default function SetupFlow({ onDone, onExitToSignIn }: SetupFlowProps) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (isRegistering || !canContinue) return;
-    if (step === 1) localStorage.setItem('ggi_last_town', town);
+    if (step === 1) storage.setItem('ggi_last_town', town);
     if (step !== 2) {
       go(step + 1);
       return;

@@ -56,7 +56,7 @@ export function RaceField(props:Props) {
         if(!e.repeat) game.steer(controls[e.key]);
       }
     };
-    const draw=(time:number)=>{
+    const paint=(time:number)=>{
       if (!last) last=time;
       const dt=Math.min(100,time-last);
       last=time;
@@ -84,6 +84,9 @@ export function RaceField(props:Props) {
         if(s.tick-lastHud>=4 || s.clears!==prev || charge!==s.charge) {lastHud=s.tick;setInfo(hud(s));}
       }
       frame=requestAnimationFrame(draw);
+    };
+    const draw = (time:number) => {
+      try { paint(time); } catch { setStatus('failed'); }
     };
     frame=requestAnimationFrame(draw);
     window.addEventListener('blur',pause);

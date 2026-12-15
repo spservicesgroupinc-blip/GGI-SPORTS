@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Smile, Sticker, X } from 'lucide-react';
 import type { MessageActions } from './useOutbox';
 
@@ -32,10 +32,10 @@ function EmojiPicker({ insert }: { insert: (value: string) => void }) {
     }).catch(() => setFailed(true));
   }, []);
 
-  const query = search.trim().toLowerCase();
-  const results = list.filter(item => query
+  const query = useDeferredValue(search.trim().toLowerCase());
+  const results = useMemo(() => list.filter(item => query
     ? [item.label, ...(item.tags ?? []), item.unicode].some(tag => tag.toLowerCase().includes(query))
-    : item.group === group);
+    : item.group === group), [list, query, group]);
   return (
     <div className="emoji-picker">
       <div className="emoji-tools">

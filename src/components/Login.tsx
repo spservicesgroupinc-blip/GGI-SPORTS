@@ -1,3 +1,4 @@
+import { storage } from '../lib/storage';
 import { useState, useEffect, type FormEvent } from 'react';
 import { gasAuth } from '../services/gasService';
 import { ArrowRight, Loader2, AlertCircle, Clock, Check } from 'lucide-react';
@@ -24,7 +25,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [accountDeleted, setAccountDeleted] = useState(
-    () => localStorage.getItem('ggi_account_deleted') === '1'
+    () => storage.getItem('ggi_account_deleted') === '1'
   );
   const [page, setPage] = useState(() => sessionExpired || accountDeleted ? 'signin' : publicPage());
 
@@ -46,7 +47,7 @@ export default function Login({ onLogin, sessionExpired = false }: LoginProps) {
   }, [onLogin]);
 
   useEffect(() => {
-    if (accountDeleted) localStorage.removeItem('ggi_account_deleted');
+    if (accountDeleted) storage.removeItem('ggi_account_deleted');
   }, [accountDeleted]);
 
   const handleSubmit = async (e: FormEvent) => {

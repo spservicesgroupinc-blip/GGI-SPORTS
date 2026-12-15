@@ -1,7 +1,9 @@
+import { storage } from '../lib/storage';
 import { useState } from 'react';
 import { ChevronLeft, Check, Edit2, AlertCircle, Loader2, ShieldAlert, Sun, Moon, MonitorCog, LogOut, MapPin, X } from 'lucide-react';
 import { gasAuth, fetchFromGas } from '../services/gasService';
 import { ClubMark, MemberAvatar } from './ClubUI';
+import UpdateButton from './UpdateButton';
 import AvatarBuilder from './AvatarBuilder';
 
 interface ProfileProps {
@@ -21,7 +23,7 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string; icon: typeof Sun }[] = [
 ];
 
 function applyThemeMode(mode: ThemeMode) {
-  localStorage.setItem('ggi_theme', mode);
+  storage.setItem('ggi_theme', mode);
   const effective =
     mode === 'system'
       ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
@@ -41,7 +43,7 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
   const [leavingTown, setLeavingTown] = useState<string | null>(null);
   const [leaveError, setLeaveError] = useState('');
   const [themeMode, setThemeMode] = useState<ThemeMode>(
-    () => (localStorage.getItem('ggi_theme') as ThemeMode) || 'light'
+    () => (storage.getItem('ggi_theme') as ThemeMode) || 'light'
   );
   const avatarUrl = gasAuth.getAvatarUrl();
 
@@ -82,7 +84,7 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
     try {
       await fetchFromGas('deleteAccount');
       // Tell the Login screen why the session ended (STA-08: explicit end state)
-      localStorage.setItem('ggi_account_deleted', '1');
+      storage.setItem('ggi_account_deleted', '1');
       gasAuth.logout();
       window.dispatchEvent(new Event('gas-unauthorized'));
     } catch (err) {
@@ -260,6 +262,8 @@ export default function Profile({ onBack, onSignOut, onLeaveTown, onAvatarChange
               Join more towns from the town picker on the Events board.
             </p>
           </section>
+
+          <UpdateButton/>
 
           {/* Sign out — calm, reversible action; lives above the danger zone */}
           <section className="animate-rise-in animate-delay-200">

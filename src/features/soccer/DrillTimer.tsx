@@ -1,3 +1,4 @@
+import { storage } from '../../lib/storage';
 import { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 
@@ -19,7 +20,7 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
   const [duration, setDuration] = useState<number>(30);
   const [remaining, setRemaining] = useState<number>(30);
   const [running, setRunning] = useState(false);
-  const [muted, setMuted] = useState(() => localStorage.getItem(MUTE_KEY) === '1');
+  const [muted, setMuted] = useState(() => storage.getItem(MUTE_KEY) === '1');
   const deadlineRef = useRef<number>(0);
   const audioRef = useRef<AudioContext | null>(null);
   const lastBeepRef = useRef<number>(Number.POSITIVE_INFINITY);
@@ -66,7 +67,7 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         audioRef.current = new Ctx();
       }
-      if (audioRef.current.state === 'suspended') void audioRef.current.resume();
+      if (audioRef.current.state === 'suspended') void audioRef.current.resume().catch(() => {});
       return audioRef.current;
     } catch {
       return null;
@@ -102,7 +103,7 @@ export default function DrillTimer({ drillId }: DrillTimerProps) {
   const toggleMute = () => {
     const next = !muted;
     setMuted(next);
-    localStorage.setItem(MUTE_KEY, next ? '1' : '0');
+    storage.setItem(MUTE_KEY, next ? '1' : '0');
   };
 
   const progress = duration > 0 ? remaining / duration : 0;

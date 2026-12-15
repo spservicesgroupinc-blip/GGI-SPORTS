@@ -19,6 +19,7 @@ export default function Field(props:Props) {
   const [aim,setAim]=useState<Point|null>(null);
   const [landed,setLanded]=useState(false);
   const [fallback,setFallback]=useState(false);
+  const [failed,setFailed]=useState(false);
   const [locked,setLocked]=useState<number|null>(null);
   const reaction=useRef<{turn:Turn;time:number}|null>(null);
   const scene=useRef<ReturnType<typeof stadium>|null>(null);
@@ -28,8 +29,12 @@ export default function Field(props:Props) {
     const lost=()=>setFallback(true);
     node.addEventListener('webglcontextlost',lost);
     try { scene.current=stadium(node,fallback); }
-    catch { if (!fallback) setFallback(true); return; }
-    return ()=>{node.removeEventListener('webglcontextlost',lost);scene.current?.dispose();};
+    catch {
+      node.removeEventListener('webglcontextlost',lost);
+      if (fallback) setFailed(true); else setFallback(true);
+      return;
+    }
+    return ()=>{node.removeEventListener('webglcontextlost',lost);scene.current?.dispose();scene.current=null;};
   },[fallback]);
 
   useEffect(()=>{
@@ -47,7 +52,12 @@ export default function Field(props:Props) {
       const t=reduce && turn ? elapsed<.25 ? 0 : contact : elapsed;
       if (reaction.current) reaction.current.time=t;
       const move=reaction.current?.turn??turn;
-      scene.current?.draw(move,Math.min(t,contact+.55),reduce?0:now*.001,kit,planning&&shooting);
+      try {
+        scene.current?.draw(move,Math.min(t,contact+.55),reduce?0:now*.001,kit,planning&&shooting);
+      } catch {
+        if (fallback) setFailed(true); else setFallback(true);
+        return;
+      }
       if(turn && elapsed >= (reduce ? .25 : contact) && !impact) {
         impact=true; setLanded(true); callbacks.current.onImpact(move!);
       }
@@ -60,6 +70,7 @@ export default function Field(props:Props) {
     return ()=>cancelAnimationFrame(frame);
   },[turn,kit,replay,fallback,reflex,planning,shooting]);
 
+  if (failed) throw new Error('Pitch unavailable');
   const idle = !turn && !watch;
   const ready=idle&&reflex&&!shooting;
   const diving=reflex&&!replay&&turn?.dive===-2&&!landed;

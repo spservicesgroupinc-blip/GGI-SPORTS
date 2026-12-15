@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BookOpen, CalendarCheck2, CircleHelp, Play } from 'lucide-react';
 import TodayTab from './TodayTab';
 import GuideTab from './GuideTab';
@@ -8,7 +8,7 @@ import SessionCoach from './SessionCoach';
 import { ClubLogo } from '../../components/ClubUI';
 import { HABITS, drillById, type HabitId } from './data';
 import {
-  loadLocal, saveLocal, scheduleSync, syncFromBackend,
+  loadLocal, saveLocal, scheduleSync, fetchTraining,
   todayKey, mergeData, type SoccerData,
 } from './store';
 
@@ -20,19 +20,47 @@ export default function SoccerTracker() {
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [sessionHabit, setSessionHabit] = useState<HabitId | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    void syncFromBackend(loadLocal()).then(merged => {
-      if (active && merged) setData(current => mergeData(current, merged));
-    });
-    return () => { active = false; };
-  }, []);
+  const [remote, setRemote] = useState<SoccerData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [localFailed, setLocalFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const pending = useRef(false);
+  const latest = useRef(data);
+  latest.current = data;
 
-  // persist every data change (pure updaters above; side effects live here)
   useEffect(() => {
-    saveLocal(data);
-    scheduleSync(data);
-  }, [data]);
+    const controller = new AbortController();
+    setFailed(false);
+    setRemote(null);
+    void fetchTraining(controller.signal).then(snapshot => {
+      if (controller.signal.aborted) return;
+      setData(current => mergeData(current, snapshot));
+      setRemote(snapshot);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    const retry = () => setAttempt(n => n + 1);
+    window.addEventListener('online',retry);
+    return () => {
+      controller.abort();
+      window.removeEventListener('online',retry);
+    };
+  }, [attempt]);
+
+  useEffect(() => { setLocalFailed(!saveLocal(data)); }, [data]);
+  useEffect(() => {
+    // Never overwrite a player's cloud history with an empty offline snapshot.
+    // A quick undo must supersede a pending upload even if we are back
+    // at the last confirmed snapshot.
+    if (!remote || (!pending.current && JSON.stringify(data) === JSON.stringify(remote))) return;
+    pending.current = true;
+    scheduleSync(data, saved => {
+      if (latest.current !== data) return;
+      pending.current = false;
+      setFailed(!saved);
+      if (saved) setRemote(data);
+    });
+  }, [data,remote]);
 
   const toggleHabit = (habitId: HabitId) => {
     setData(d => {
@@ -87,6 +115,10 @@ export default function SoccerTracker() {
           <CircleHelp size={21} />
         </button>
       </header>
+      {(failed || localFailed) && <div role="status" className="px-4 text-sm">
+        {localFailed ? 'Phone storage unavailable. Keep this screen open.' : 'Saved on this phone. Club sync unavailable.'}
+        {failed && <button className="club-link ml-2" onClick={() => setAttempt(n => n+1)}>Retry sync</button>}
+      </div>}
       <div key={tab} data-tab-scroll="start" className="flex-1 overflow-y-auto pb-4">
         <div className="training-width animate-fade-in">
           {tab === 'guide' ? (

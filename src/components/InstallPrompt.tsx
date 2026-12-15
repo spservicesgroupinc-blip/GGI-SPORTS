@@ -1,3 +1,4 @@
+import { storage } from '../lib/storage';
 import { useEffect, useState } from 'react';
 import { Share, Plus, X } from 'lucide-react';
 
@@ -24,7 +25,7 @@ function isStandalone() {
 export default function InstallPrompt({ visible }: { visible: boolean }) {
   const [deferred, setDeferred] = useState<BIPEvent | null>(null);
   const [showIosHint, setShowIosHint] = useState(false);
-  const [dismissed, setDismissed] = useState(() => localStorage.getItem(DISMISS_KEY) === '1');
+  const [dismissed, setDismissed] = useState(() => storage.getItem(DISMISS_KEY) === '1');
 
   useEffect(() => {
     if (dismissed || isStandalone()) return;
@@ -41,22 +42,28 @@ export default function InstallPrompt({ visible }: { visible: boolean }) {
       setShowIosHint(true);
     }
 
+    const installed = () => { setDeferred(null); setDismissed(true); };
+    window.addEventListener('appinstalled', installed);
     window.addEventListener('beforeinstallprompt', onBip);
-    return () => window.removeEventListener('beforeinstallprompt', onBip);
+    return () => {
+      window.removeEventListener('appinstalled', installed);
+      window.removeEventListener('beforeinstallprompt', onBip);
+    };
   }, [dismissed]);
 
   const dismiss = () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+    storage.setItem(DISMISS_KEY, '1');
     setDismissed(true);
   };
 
   const install = async () => {
     if (!deferred) return;
-    await deferred.prompt();
-    const choice = await deferred.userChoice;
-    if (choice.outcome === 'accepted') localStorage.setItem(DISMISS_KEY, '1');
     setDeferred(null);
-    setDismissed(true);
+    try {
+      await deferred.prompt();
+      const choice = await deferred.userChoice;
+      if (choice.outcome === 'accepted') dismiss();
+    } catch { /* this one-use prompt expired, wait for the next event */ }
   };
 
   if (!visible || dismissed || isStandalone()) return null;
