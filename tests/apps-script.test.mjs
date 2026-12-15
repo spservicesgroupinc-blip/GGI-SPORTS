@@ -61,6 +61,8 @@ function backend(drive) {
     }) },
     PropertiesService: { getScriptProperties: () => ({
       getProperty: key => props.get(key), setProperty: (key, value) => props.set(key, value),
+      setProperties: values => Object.entries(values).forEach(([k,v]) => props.set(k,v)),
+      getKeys: () => [...props.keys()], deleteProperty: key => props.delete(key),
     }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: body => ({ setMimeType: () => JSON.parse(body) }) },
@@ -238,3 +240,42 @@ test('town reactions normalize labels, retain membership checks and survive bad 
   assert.equal(tabs.DirectMessages.rows.length, 2);
   assert.equal(tabs.DirectMessages.rows[1].length, 6);
 });
+
+test('private shootouts require a mutual conversation and reveal both plans only after a reply', () => {
+  const { post } = backend();
+  const town = 'Fort Wayne';
+  const join = (email, location=town) => post({ action:'register', email, password:'fixture', town:location }).data;
+  const a=join('Player A'), b=join('Player B'), stranger=join('Player C'), away=join('Away','Other');
+  const feed = p => post({ action:'pollData', town, token:p.token }).data.penaltyMatches;
+  const dm = (from,to) => post({ action:'sendDirectMessage', token:from.token, targetUserId:to.userId, text:'Hi' });
+  const moves = {kit:0, shots:[[0,1,2],[4,3,2],[2,1,0],[0,1,1],[5,2,2]], dives:[0,0,0,0,0]};
+  const invite = { action:'penaltySubmit', town, token:a.token, targetUserId:b.userId, plan:moves, matchId:'ab'.repeat(16) };
+  assert.equal(post(invite).success,false);
+  dm(a,b);
+  assert.equal(post(invite).success,false);
+  dm(b,a); dm(a,away); dm(away,a);
+  assert.equal(post({...invite, targetUserId:away.userId}).success,false);
+  assert.equal(post({...invite, plan:{ ...moves, dives:[0] }}).success,false);
+  assert.equal(post(invite).data[0].status,'sent');
+  assert.equal(post(invite).data.length,1);
+  assert.equal(post({...invite,matchId:'ef'.repeat(16)}).success,false);
+  assert.deepEqual(feed(stranger),[]);
+  assert.equal(feed(b)[0].status,'received');
+  assert.equal(feed(b)[0].mine,undefined);
+  assert.equal(feed(b)[0].theirs,undefined);
+  const reply={...invite, reply:true, token:b.token,targetUserId:a.userId, plan:{ ...moves, dives:[0,1,2,0,2]}};
+  assert.equal(post({...reply, token:stranger.token}).success,false);
+  assert.equal(post({...invite,reply:true}).success,false);
+  assert.deepEqual(post(reply).data[0].score,[3,0]);
+  assert.deepEqual(post({...reply, plan:moves}).data[0].score,[3,0]);
+  assert.deepEqual(feed(a)[0].score,[0,3]);
+  assert.deepEqual(feed(b)[0].theirs,moves);
+  const next={...invite,matchId:'12'.repeat(16)};
+  assert.equal(post(next).success,true);
+  assert.equal(post({...next,action:'penaltyCancel',token:b.token,targetUserId:a.userId}).success,true);
+  assert.equal(feed(a).length,1);
+  assert.equal(post({...reply,matchId:next.matchId}).success,false);
+  assert.equal(post({action:'deleteAccount',token:a.token}).success,true);
+  assert.deepEqual(feed(b),[]);
+});
+

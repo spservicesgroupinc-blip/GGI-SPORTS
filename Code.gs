@@ -44,7 +44,7 @@ const HEADERS = {
   [SHEETS.SOCCER_LOGS]: ["userId", "data", "updatedAt"]
 };
 
-const BACKEND_VERSION = "2026-12-14.2";
+const BACKEND_VERSION = "2026-12-14.3";
 const SCHEMA_KEY = "schema:" + DB_SPREADSHEET_ID + ":" + BACKEND_VERSION;
 const SCHEMA_CACHE_SEC = 300;        // Re-check schema at most every 5 min
 const TOKEN_CACHE_SEC = 300;         // Cache validated tokens for up to 5 min
@@ -368,7 +368,7 @@ function doGet() {
       success: true,
       version: BACKEND_VERSION,
       database: "ready",
-      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly"]
+      features: ["avatarsSheet", "setPresetAvatar", "reactToMessage", "messagesOnly", "penaltyWars"]
     });
   } catch (err) {
     console.error("Database setup failed", err);
@@ -475,6 +475,10 @@ function doPost(e) {
         break;
       case "pollData":
         data = pollData(userId, town, payload.messagesOnly === true);
+        break;
+      case "penaltySubmit":
+      case "penaltyCancel":
+        data = updatePenaltyMatch_(userId, payload);
         break;
       case "getSoccerData":
         data = getSoccerData(userId);
@@ -842,6 +846,7 @@ function deleteAccount(userId) {
       deleteRowsWhere_(sessionsSheet, function (row) { return String(row[1]) === uid; });
     }
 
+    deletePenaltyHistory_(uid);
     deleteRowsWhere_(ss.getSheetByName(SHEETS.AVATARS), row => String(row[0]) === uid);
     deleteRowsWhere_(usersSheet, function (row) { return String(row[0]) === uid; });
     deleteRowsWhere_(ss.getSheetByName(SHEETS.REGISTRATIONS), function (row) { return String(row[2]) === uid; });
@@ -1431,7 +1436,8 @@ function pollData(userId, town, messagesOnly) {
     events: getEvents(town, usersData),
     messages: getMessages(town, usersData),
     directMessages: getAllDirectMessages(userId),
-    members: getMembers(town, usersData)
+    members: getMembers(town, usersData),
+    penaltyMatches: penaltyFeed_(userId, town)
   };
 }
 
@@ -1474,3 +1480,109 @@ function saveSoccerData(userId, blob) {
     return { saved: true };
   });
 }
+
+// Penalty Wars. Keep hidden picks out of chat and spreadsheets. One bounded
+// mailbox per member lets a full poll fetch the latest games in one read.
+const PENALTY_KEY = "penalty:v1:";
+function penaltyBox_(uid) {
+  const raw = PropertiesService.getScriptProperties().getProperty(PENALTY_KEY + uid);
+  return parseJsonArray_(raw).filter(m => m && Date.now() - m.time < 7 * 86400000);
+}
+
+function penaltyFeed_(uid, town) {
+  const key = String(town || "").trim().toLowerCase();
+  return penaltyBox_(uid).filter(m => m.town === key && !m.closed).map(m => {
+    const sent = m.from === uid;
+    const view = { id: m.id, peer: sent ? m.to : m.from, time: m.time,
+      status: m.reply ? "finished" : sent ? "sent" : "received" };
+    if (m.reply) {
+      view.mine = sent ? m.plan : m.reply;
+      view.theirs = sent ? m.reply : m.plan;
+      view.score = sent ? m.score : [m.score[1], m.score[0]];
+    }
+    return view;
+  });
+}
+
+function penaltyPlan_(plan) {
+  const valid = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+  if (!plan || !valid(plan.kit, 3) || !Array.isArray(plan.shots) || plan.shots.length !== 5 ||
+      !Array.isArray(plan.dives) || plan.dives.length !== 5 || !plan.dives.every(d => valid(d, 2)) ||
+      !plan.shots.every(s => Array.isArray(s) && s.length === 3 && valid(s[0], 5) &&
+        valid(s[1], 4) && valid(s[2], 2))) throw new Error("Finish all five shots and saves.");
+  return { kit: plan.kit, shots: plan.shots, dives: plan.dives };
+}
+
+function penaltyGoals_(attacker, defender) {
+  return attacker.shots.filter((shot, i) => shot[0] % 3 !== defender.dives[i]).length;
+}
+
+function updatePenaltyMatch_(uid, payload) {
+  const peer = String(payload.targetUserId || "");
+  const town = String(payload.town || "").trim().toLowerCase();
+  const id = String(payload.matchId || "");
+  if (!/^[a-f0-9]{32}$/.test(id) || !town || town.length > 60 || peer === uid || !peer || peer.length > 64)
+    throw new Error("Choose a teammate from this town.");
+  return withLock_(function () {
+    const mine = penaltyBox_(uid), theirs = penaltyBox_(peer);
+    const found = mine.find(m => m.id === id && m.town === town &&
+      ((m.from === uid && m.to === peer) || (m.to === uid && m.from === peer)));
+    const now = Date.now();
+    let match;
+    if (payload.action === "penaltyCancel") {
+      if (!found || found.reply || found.closed) return penaltyFeed_(uid, town);
+      match = { id, from: found.from, to: found.to, town, time: now, closed: true };
+    } else {
+      const plan = penaltyPlan_(payload.plan);
+      const users = getDb().getSheetByName(SHEETS.USERS).getDataRange().getValues();
+      for (const player of [uid, peer]) {
+        const index = findRowIndex_(users, 0, player);
+        if (index < 0 || !parseJsonArray_(users[index][5]).some(t => String(t).trim().toLowerCase() === town))
+          throw new Error("Both players must belong to this town.");
+      }
+      if (payload.reply === true) {
+        if (!found || found.closed || found.to !== uid) throw new Error("This challenge is no longer open.");
+        if (found.reply) return penaltyFeed_(uid, town);
+        match = Object.assign({}, found, { reply: plan, time: now,
+          score: [penaltyGoals_(found.plan, plan), penaltyGoals_(plan, found.plan)] });
+      } else {
+        if (found && found.from === uid && !found.closed) return penaltyFeed_(uid, town);
+        if (mine.concat(theirs).some(m => m.id === id)) throw new Error("This challenge is closed.");
+        const messages = getAllDirectMessages(uid);
+        if (!messages.some(m => m.toUserId === peer) || !messages.some(m => m.fromUserId === peer))
+          throw new Error("Choose a teammate you have exchanged direct messages with.");
+        const pending = box => box.filter(m => !m.reply && !m.closed);
+        if (pending(mine).some(m => m.from === peer || m.to === peer))
+          throw new Error("You already have an open match together.");
+        if (pending(mine).length >= 4 || pending(theirs).length >= 4)
+          throw new Error("Finish an open challenge first.");
+        if (mine.some(m => m.closed && m.to === peer && now - m.time < 86400000))
+          throw new Error("Give this teammate a day before inviting them again.");
+        match = { id, from: uid, to: peer, time: now, town, plan };
+      }
+    }
+    function pack(box) {
+      const next = [match].concat(box.filter(m => m.id !== id));
+      let history = 0;
+      return JSON.stringify(next.filter(m => (!m.reply && !m.closed) || ++history <= 6));
+    }
+    const changes = {};
+    changes[PENALTY_KEY + uid] = pack(mine);
+    changes[PENALTY_KEY + peer] = pack(theirs);
+    PropertiesService.getScriptProperties().setProperties(changes);
+    return penaltyFeed_(uid, town);
+  });
+}
+
+function deletePenaltyHistory_(uid) {
+  const props = PropertiesService.getScriptProperties();
+  // A peer can retain a result longer than the deleted player's own history.
+  for (const key of props.getKeys()) {
+    if (key.indexOf(PENALTY_KEY) !== 0) continue;
+    const rows = parseJsonArray_(props.getProperty(key));
+    const kept = rows.filter(m => m.from !== uid && m.to !== uid);
+    if (key === PENALTY_KEY + uid || !kept.length) props.deleteProperty(key);
+    else if (kept.length !== rows.length) props.setProperty(key, JSON.stringify(kept));
+  }
+}
+

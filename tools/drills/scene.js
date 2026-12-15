@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { vec, group, mesh, oval, mat, texture, logo, player } from './model';
+import { vec, group, mesh, oval, mat, texture, logo, player } from '../../src/features/soccer/athlete';
 import { poseAt, demos, radius } from '../../src/features/soccer/drillMotion';
 import field from './stadium.webp';
 

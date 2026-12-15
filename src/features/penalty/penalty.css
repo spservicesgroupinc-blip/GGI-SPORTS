@@ -1,0 +1,54 @@
+.pw{background:#071326;color:#fff;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;--fire:#ff8026}
+.pw header,.pw-row,.pw-score,.pw-link,.pw-primary,.pw-kits,.pw-replays{display:flex;align-items:center;gap:10px}
+.pw header{flex:none;padding:max(env(safe-area-inset-top),6px) 10px 5px;border-bottom:1px solid #ffffff17}
+.pw header .ggi-logo{width:49px}
+.pw header b,.pw h1,.pw h2,.pw-score b,.pw-verdict,.pw-call{font:400 21px/1.1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:.02em}
+.pw header button{display:grid;place-items:center;width:44px;height:44px}
+.pw header button:last-child{margin-left:auto}
+.pw-scroll{flex:1;overflow:auto;min-height:0;margin:auto;width:min(100%,540px);padding-bottom:20px}
+.pw-cover{background:linear-gradient(90deg,#03112588,transparent 74%),url(/penalty/cover.webp) center/cover;aspect-ratio:1.78;display:flex;align-items:center;padding-left:6%}
+.pw h1{font-size:clamp(40px,11.4vw,59px);line-height:1.03;transform:skew(-7deg);text-shadow:0 4px 14px #041328}
+.pw em{font-style:normal;color:var(--fire)}
+.pw-body{padding:16px}
+.pw p{font-size:13px;line-height:1.5;color:#c4d2e4;margin:11px 0}
+.pw [role=alert]{color:#ffb189}
+.pw h2{margin:21px 0 10px}
+.pw-primary,.pw-link{justify-content:center;width:100%;min-height:48px;border-radius:14px;font-size:15px;font-weight:800}
+.pw-primary{background:linear-gradient(115deg,#ffac43,#ff6815);color:#101a2c}
+.pw-link{color:#ffc785;font-size:13px}
+.pw button:disabled{opacity:.66}
+.pw-kits{gap:6px}
+.pw-kits button{flex:1;border-radius:12px;border:1px solid #32425e;background:#13213a;padding:9px 2px;font-size:12px;font-weight:700}
+.pw-kits [aria-pressed=true]{border-color:var(--fire);background:#352438}
+.pw-kits i{display:block;width:30px;height:27px;clip-path:polygon(0 24%,30% 0,42% 12%,58% 12%,70% 0,100% 24%,86% 50%,75% 43%,75% 100%,25% 100%,25% 43%,14% 50%);margin:0 auto 6px}
+.pw-row{border-top:1px solid #27344b;font-size:12px;min-height:52px;color:#bdcde2}
+.pw-row strong,.pw-score strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-size:14px;color:white}
+.pw-row button{min-height:44px;color:#ffad64;font-weight:800}
+.pw-score{padding:10px 18px 4px}
+.pw-score strong:last-child{text-align:right}
+.pw-score b{font-size:28px}
+.pw-round{text-align:center;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.12em;color:#ffa258;margin-bottom:10px}
+.pw-field{position:relative;background:url(/penalty/stadium.webp) center/cover;aspect-ratio:4/5;width:min(100%,52dvh);margin:auto;touch-action:none;user-select:none;overflow:hidden}
+.pw-field canvas,.pw-guide{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.pw-targets{position:absolute;left:6.6%;width:86.8%;top:24.4%;height:23.2%;display:grid;grid-template-columns:repeat(3,1fr)}
+.pw-targets button{display:grid;place-items:center}
+.pw-targets i{width:23px;height:23px;border-radius:50%;box-shadow:0 0 0 2px white,0 0 9px 3px #0005;background:#ff861963;display:grid;place-items:center}
+.pw-targets i:after{content:'';background:white;width:7px;height:7px;border-radius:50%}
+.pw-targets .selected{background:#ff952b73}
+.pw-targets.is-keeper button{border:1px dashed #ffffff9c;align-content:end;padding-bottom:5px}
+.pw-targets span,.pw-call{background:#061125d9;padding:5px 9px;border-radius:8px;color:white;font-size:12px;font-weight:800}
+.pw-call,.pw-verdict{position:absolute;top:6%;left:50%;transform:translateX(-50%) skew(-6deg);pointer-events:none}
+.pw-call{font-size:18px;font-weight:400;padding:6px 14px}
+.pw-call:empty{display:none}
+.pw-verdict{top:56%;font-size:36px;white-space:nowrap;text-shadow:0 3px 9px #101725}
+.pw-flick{position:absolute;top:66%;left:50%;transform:translateX(-50%);pointer-events:none}
+.pw-flick i{display:block;transform:rotate(45deg);border:solid white;border-width:3px 0 0 3px;width:15px;height:15px;margin-bottom:-5px}
+.pw-instruction{text-align:center;padding:0 12px;min-height:24px}
+.pw-replays{justify-content:center;flex-wrap:wrap;gap:4px;padding:0 8px}
+.pw-replays button{width:40px;height:40px;border-radius:12px;font-size:12px;background:#304368;font-weight:800}
+.pw-replays .won{background:#075850;color:#9bffdf}
+.pw-replays .lost{background:#632c41;color:#ffbbca}
+.pw-end{text-align:center}
+.pw-end .pw-cover{border-radius:20px}
+.pw-end h1{font-size:36px}
+

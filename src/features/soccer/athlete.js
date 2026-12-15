@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { logoPaths } from '../../src/clubLogo';
-import { joint } from '../../src/features/soccer/drillMotion';
+import { logoPaths } from '../../clubLogo';
+import { joint } from './drillMotion';
 
 const { cos, sin, PI } = Math;
 const tau = 2*PI;
@@ -70,9 +70,9 @@ function form(parent,material,rings,folds=0) {
 
 const ink=mat(0x11182c), black=mat(0x101018), orange=mat(0xff5b09), ivory=mat(0xf8f7ef);
 const skin=mat(0xa75636,{roughness:.58}), shadowSkin=mat(0x633021);
-const kit=mat(0xffffff,{map:texture(1024,512,c=>{
+const shirt=(primary,shade)=>mat(0xffffff,{map:texture(1024,512,c=>{
   const dye=c.createLinearGradient(0,0,0,512);
-  dye.addColorStop(0,'#ff9420'); dye.addColorStop(.3,'#ff6705'); dye.addColorStop(1,'#ce3104');
+  dye.addColorStop(0,primary || '#ff9420'); dye.addColorStop(.3,primary || '#ff6705'); dye.addColorStop(1,shade || '#ce3104');
   c.fillStyle=dye; c.fillRect(0,0,1024,512);
   for (let i=0;i<1024;i+=26) {
     c.fillStyle='rgba(115,30,0,.085)'; c.fillRect(i,0,10,512);
@@ -155,10 +155,10 @@ function leg(parent,s) {
   }
   return {thigh,shin,boot};
 }
-function arm(parent,s) {
+function arm(parent,s,sleeves,keeper) {
   const upper=group(parent), lower=group(parent);
   form(upper,skin,[[0,.055],[.14,.052,.056],[.19,.051,.055],[.221,.046],[.276,.036],[.298,.036],[.32,.012]]);
-  const sleeve=form(upper,orange,[[-.064,.008],[-.05,.044],[-.03,.062],[0,.074],[.06,.068],[.13,.064],[.156,.067],[.159,.05]],.045);
+  const sleeve=form(upper,sleeves,[[-.064,.008],[-.05,.044],[-.03,.062],[0,.074],[.06,.068],[.13,.064],[.156,.067],[.159,.05]],.045);
   sleeve.rotation.y=s*.11;
   form(upper,ink,[[.127,.069],[.154,.069]]);
   form(upper,ivory,[[.134,.07],[.14,.07]]);
@@ -168,6 +168,12 @@ function arm(parent,s) {
   oval(lower,skin,0,.266,0,.034,.051,.023);
   for(let f=0;f<4;f++) oval(lower,skin,.015*(f-1.5),.313-.005*Math.abs(f-1),.01,.009,.032,.011).rotation.x=.38;
   oval(lower,skin,-s*.026,.271,.019,.013,.031,.013).rotation.z=s*.5;
+  if(keeper) {
+    form(lower,sleeves,[[0,.043],[.056,.05],[.15,.041],[.218,.036]]);
+    form(lower,ink,[[.20,.042],[.24,.046]]);
+    oval(lower,ivory,0,.292,.011,.059,.09,.051);
+    oval(lower,ivory,-s*.05,.279,.018,.022,.045,.03);
+  }
   return {upper,lower};
 }
 
@@ -182,7 +188,9 @@ function bone(obj,a,b,length,direction) {
   obj.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,x.clone().cross(y)));
 }
 const bend=(a,b,pole,r1,r2)=>vec(...joint(a.toArray(),b.toArray(),pole,r1,r2));
-export function player(parent){
+export function player(parent,uniform){
+  const kit=shirt(uniform?.color,uniform?.dark);
+  const sleeves=uniform ? mat(uniform.color) : orange;
   const trunk=group(parent);
   oval(trunk,ink,0,.005,0,.174,.126,.118);
   form(trunk,kit,[[.048,.177,.133],[.061,.185,.137],[.072,.169,.125],[.082,.158,.115],
@@ -193,12 +201,12 @@ export function player(parent){
   form(trunk,skin,[[.484,.061,.068],[.53,.054,.056,.008],[.597,.064,.06,.026]]);
   const head=headModel(trunk);
   head.position.set(0,.634,.056);
-  const sides=[-1,1].map(s=>({s,...leg(parent,s),...arm(parent,s)}));
+  const sides=[-1,1].map(s=>({s,...leg(parent,s),...arm(parent,s,sleeves,!!uniform)}));
   return (p,t)=>{
     trunk.position.set(...p.hips);
     trunk.rotation.set(p.lean,p.twist,-p.tilt,'YXZ');
     const look=p.ball?.[0]||0;
-    head.rotation.set(.315-p.lean*.24+.024*sin(t*6),look*.34-p.twist*.52,p.tilt*.58);
+    head.rotation.set((uniform ? -.04 : .315)-p.lean*.24+.024*sin(t*6),look*.34-p.twist*.52,p.tilt*.58);
     sides.forEach(({s,thigh,shin,boot,upper,lower},i)=>{
       const hip=vec(s*.09,0,0).applyAxisAngle(vec(0,1,0),p.twist*.4).add(trunk.position);
       const ankle=vec(...p.ankles[i]);

@@ -1,6 +1,6 @@
 import { MemberAvatar } from './ClubUI';
 import { useState, useEffect } from 'react';
-import { ChevronLeft, Users, Circle } from 'lucide-react';
+import { ChevronLeft, Users, Circle, Swords } from 'lucide-react';
 import { gasAuth } from '../services/gasService';
 import Chat from './Chat';
 import type { DM, MessageActions } from './useOutbox';
@@ -15,6 +15,7 @@ export interface Member {
 }
 
 interface DirectMessagesProps {
+  onPlay: (id:string)=>void;
   actions: MessageActions;
   directMessages: DM[];
   members: Member[];
@@ -25,7 +26,7 @@ interface DirectMessagesProps {
   onFocusedChange?: (focused: boolean) => void;
 }
 
-export default function DirectMessages({ actions, directMessages, members, markDMsAsSeen, seenMessageIds, isLoading = false, onFocusedChange }: DirectMessagesProps) {
+export default function DirectMessages({ actions, directMessages, members, markDMsAsSeen, seenMessageIds, isLoading = false, onFocusedChange, onPlay }: DirectMessagesProps) {
   const [selectedId, setSelectedId] = useState('');
   const [search, setSearch] = useState('');
   const currentUserId = gasAuth.getUserId();
@@ -87,6 +88,7 @@ export default function DirectMessages({ actions, directMessages, members, markD
             </h1>
             <p className="text-xs text-muted font-medium">Direct message</p>
           </div>
+          <button className="p-3 text-brand-text" aria-label="Open Penalty Wars" onClick={()=>onPlay(selectedId)}><Swords/></button>
         </header>
 
         <Chat key={selectedId} recipient={selectedId} actions={actions} members={members}

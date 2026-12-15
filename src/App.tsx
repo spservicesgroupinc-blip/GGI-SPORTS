@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
+import type { Game } from './features/penalty/rules';
+const PenaltyWars = lazy(() => import('./features/penalty/PenaltyWars'));
 import { Calendar, House, LayoutTemplate, Users, MapPin, LogOut, Settings, MessageSquare, ArrowLeft, ChevronDown, UserSquare, Search, RefreshCw, WifiOff, AlertCircle, Target, Plus, Trash2, Loader2 } from 'lucide-react';
 import { ClubMark, EventTicket, FooterMark } from './components/ClubUI';
 import './club.css';
@@ -20,7 +22,7 @@ import SoccerTracker from './features/soccer/SoccerTracker';
 import { fetchFromGas, gasAuth } from './services/gasService';
 import { TOWNS } from './lib/towns';
 
-type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer';
+type ViewMode = 'calendar' | 'admin' | 'inbox' | 'dashboard' | 'profile' | 'soccer' | 'penalty';
 
 
 /** Capacity 0 means "no limit" — those events can never be full. */
@@ -54,6 +56,10 @@ export default function App() {
   const [directMessages, setDirectMessages] = useState<DM[]>([]);
   const inbox = useOutbox(activeTown, messages, directMessages);
   const [members, setMembers] = useState<any[]>([]);
+  const [games,setGames]=useState<Game[]|null>([]);
+  const [peer,setPeer]=useState('');
+  const revision=useRef(0);
+  const play=(id='')=>{setPeer(id);setView('penalty');};
   const [isLoadingEvents, setIsLoadingEvents] = useState(false);
   const [selectedEventUrlId, setSelectedEventUrlId] = useState<string | null>(null);
   const [registeringEventId, setRegisteringEventId] = useState<string | null>(null);
@@ -215,6 +221,7 @@ export default function App() {
     state.inFlight = true;
     const seq = ++state.seq;
     const avatarAtStart = gasAuth.getAvatarUrl();
+    const before = revision.current;
     try {
       const data = await fetchFromGas('pollData', { town, messagesOnly: opts?.messagesOnly });
       // Discard stale responses: switching towns while a poll is in flight
@@ -225,6 +232,7 @@ export default function App() {
         setMessages(data.messages || []);
         setDirectMessages(data.directMessages || []);
         if (data.members) {
+          if (revision.current===before) setGames(data.penaltyMatches??null);
           const self = data.members.find((member: { id: string }) => member.id === gasAuth.getUserId());
           if (self && typeof self.avatarUrl === 'string') {
             // A save completed while this poll was in flight. Keep the confirmed choice.
@@ -253,6 +261,7 @@ export default function App() {
 
   useEffect(() => {
     if (isAuthenticated && activeTown) {
+      setGames([]);
       setMessages([]);
       setMembers([]);
       setIsLoadingEvents(true);
@@ -447,7 +456,7 @@ export default function App() {
   }, [selectedEventUrlId, view]);
 
   // Focused tasks hide the global bottom nav (ERG-04)
-  const isFocusedTask = view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
+  const isFocusedTask = view === 'penalty' || view === 'admin' || (view === 'inbox' && inboxTab === 'dms' && dmThreadOpen);
 
   // Filtered events for the board
   const filteredEvents = events
@@ -586,7 +595,12 @@ export default function App() {
         {/* Global connection banner — covers every view (FND-03) */}
         {staleBanner}
         {townError && <p role="alert" className="md:hidden px-4 py-2 text-sm text-danger-text">{townError}</p>}
-        {view === 'admin' ? (
+        {view === 'penalty' ? (
+          <Suspense fallback={<div className="skeleton h-full" />}>
+            <PenaltyWars key={activeTown} peer={peer} messages={directMessages} games={games} members={members}
+              update={data=>{revision.current++;setGames(data);}} back={()=>setView('dashboard')}/>
+          </Suspense>
+        ) : view === 'admin' ? (
           <AdminPanel
             onBack={() => { setView('calendar'); loadData({ force: true }); }}
           />
@@ -617,6 +631,7 @@ export default function App() {
               <Chat key={activeTown} members={members} messages={inbox.townMessages} isLoading={isLoadingEvents} actions={inbox.actions} />
             ) : (
               <DirectMessages
+                onPlay={play}
                 key={activeTown}
                 actions={inbox.actions}
                 directMessages={inbox.directMessages}
@@ -639,6 +654,7 @@ export default function App() {
         ) : view === 'dashboard' ? (
           <main className="flex-1 flex flex-col h-full overflow-hidden">
             <Dashboard events={events} isLoading={isLoadingEvents} townPicker={mobileTown}
+              onPlay={()=>play()} invites={games?.filter(g=>g.status==='received').length||0}
               onTrain={() => setView('soccer')} onProfile={() => setView('profile')}
               onChat={() => { setInboxTab('chat'); setView('inbox'); }}
               onViewEvents={id => {
@@ -945,7 +961,7 @@ export default function App() {
       )}
 
       {/* Global Toast Notification */}
-      {activeToast && (
+      {activeToast && view!=='penalty' && (
         <div className="absolute top-safe pt-4 left-0 right-0 flex justify-center z-50 pointer-events-none px-4">
           <button
             onClick={() => {

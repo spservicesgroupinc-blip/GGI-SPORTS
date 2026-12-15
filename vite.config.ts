@@ -10,7 +10,7 @@ export default defineConfig({
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/ggi-mark.svg', 'icons/*.png', 'pwa-icon.svg'],
+        includeAssets: ['penalty/*.webp', 'training/*.webp', 'training/*.woff2', 'club/*.webp', 'club/ggi-mark.svg', 'icons/*.png', 'pwa-icon.svg'],
         // privacy/terms/support are picked up by the default precache glob;
         // listing them here too produced duplicate precache entries.
         manifest: {
